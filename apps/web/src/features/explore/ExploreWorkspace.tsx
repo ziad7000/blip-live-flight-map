@@ -319,7 +319,7 @@ export function ExploreWorkspace() {
           <div className="explore-toolbar-group">
             <button
               type="button"
-              className={showList ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+              className={showList ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => {
                 setShowList((v) => !v);
                 setShowFiltersDrawer(false);
@@ -332,7 +332,7 @@ export function ExploreWorkspace() {
 
             <button
               type="button"
-              className={showHeatmap ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+              className={showHeatmap ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => setShowHeatmap((v) => !v)}
               aria-pressed={showHeatmap}
               disabled={fallbackOnly}
@@ -344,7 +344,7 @@ export function ExploreWorkspace() {
 
             <button
               type="button"
-              className={showTerminator ? 'btn btn-sm' : 'btn btn-ghost btn-sm'}
+              className={showTerminator ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => setShowTerminator((v) => !v)}
               aria-pressed={showTerminator}
             >
@@ -354,7 +354,7 @@ export function ExploreWorkspace() {
 
             <button
               type="button"
-              className={enable3D ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+              className={enable3D ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => setEnable3D((v) => !v)}
               aria-pressed={enable3D}
             >
@@ -364,7 +364,7 @@ export function ExploreWorkspace() {
 
             <button
               type="button"
-              className={showReplay ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+              className={showReplay ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => setShowReplay((v) => !v)}
               aria-pressed={showReplay}
               disabled={fallbackOnly}

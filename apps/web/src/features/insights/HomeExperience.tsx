@@ -163,9 +163,9 @@ export function HomeExperience() {
 
   const cameraTarget = useMemo<CameraTarget>(() => {
     if (activeChapter === 'airports') return AIRPORT_CAMERAS[selectedAirport];
-    if (activeChapter === 'corridors') return { lon: 34.5, lat: 31.8, zoom: 4.4 };
-    if (activeChapter === 'architecture') return { lon: 36.2, lat: 33.4, zoom: 4.1 };
-    return { lon: 36.0, lat: 33.0, zoom: 4.2 };
+    if (activeChapter === 'corridors') return { lon: 38.0, lat: 31.8, zoom: 3.7 };
+    if (activeChapter === 'architecture') return { lon: 39.0, lat: 33.2, zoom: 3.6 };
+    return { lon: 39.2, lat: 32.8, zoom: 3.55 };
   }, [activeChapter, selectedAirport]);
 
   const currentAirportDef = useMemo(
@@ -583,8 +583,8 @@ export function HomeExperience() {
           </div>
 
           <FlightMap
-            initialCenter={[36.0, 33.0]}
-            initialZoom={4.2}
+            initialCenter={[39.2, 32.8]}
+            initialZoom={3.55}
             cameraTarget={cameraTarget}
             interactive={false}
             showPlanes={activeChapter !== 'corridors'}

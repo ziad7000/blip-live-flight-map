@@ -48,9 +48,9 @@ export function StatusPill({
   }
 
   return (
-    <span className="status-pill" data-tone={tone} role="status">
+    <span className="status-pill" data-tone={tone} role="status" aria-label={label} title={label}>
       <span className="status-dot" aria-hidden="true" />
-      <span>{label}</span>
+      <span className="status-label">{label}</span>
       {detail ? <span className="status-detail mono">{detail}</span> : null}
     </span>
   );

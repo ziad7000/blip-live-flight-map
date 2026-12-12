@@ -4,7 +4,7 @@ import type { RenderedAircraft } from './interpolator';
 
 const FEET_TO_METERS = 0.3048;
 /** Vertical exaggeration so 35,000 ft cruising planes read vividly against regional coastlines. */
-export const ALTITUDE_3D_EXAGGERATION = 4.5;
+export const ALTITUDE_3D_EXAGGERATION = 7.5;
 
 export function elevationMeters3D(ac: RenderedAircraft): number {
   if (ac.onGround || ac.altBaroFt === null || ac.altBaroFt <= 0) return 0;
@@ -29,10 +29,10 @@ export function createThreeDAltitudeLayers(
     getTargetPosition: (d) => [d.lon, d.lat, elevationMeters3D(d)],
     getColor: (d) => {
       const [r, g, b] = altitudeToRgb(d.altBaroFt, d.onGround, d.isEmergency);
-      if (d.hex === selectedHex) return [229, 153, 62, 220];
-      return [r, g, b, d.isStale ? 45 : 105];
+      if (d.hex === selectedHex) return [229, 153, 62, 245];
+      return [r, g, b, d.isStale ? 60 : 155];
     },
-    getWidth: (d) => (d.hex === selectedHex ? 2.5 : 1),
+    getWidth: (d) => (d.hex === selectedHex ? 3 : 1.5),
     widthUnits: 'pixels',
     pickable: false,
     updateTriggers: {
@@ -45,11 +45,11 @@ export function createThreeDAltitudeLayers(
     id: 'blip-3d-ground-anchors',
     data: airborne,
     getPosition: (d) => [d.lon, d.lat, 0],
-    getRadius: (d) => (d.hex === selectedHex ? 4.5 : 2.2),
+    getRadius: (d) => (d.hex === selectedHex ? 5 : 2.6),
     radiusUnits: 'pixels',
     getFillColor: (d) => {
       const [r, g, b] = altitudeToRgb(d.altBaroFt, d.onGround, d.isEmergency);
-      return [r, g, b, d.hex === selectedHex ? 210 : 95];
+      return [r, g, b, d.hex === selectedHex ? 230 : 135];
     },
     pickable: false,
     updateTriggers: {

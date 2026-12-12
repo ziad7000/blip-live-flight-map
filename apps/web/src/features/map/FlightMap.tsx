@@ -564,11 +564,22 @@ export function FlightMap({
           }),
         );
 
-        // 7. Decluttered callsign labels (zoom >= 7.2 or selected/emergency only)
-        const labeled =
-          zoom >= 7.2
-            ? sampled.slice(0, 80)
-            : sampled.filter((ac) => ac.hex === props.selectedHex || ac.isEmergency);
+        // 7. Spatially decluttered callsign labels (zoom >= 7.8 or selected/emergency only)
+        const labeled: RenderedAircraft[] = [];
+        const occupiedCells = new Set<string>();
+        const cellScale = zoom >= 9.5 ? 16 : 6;
+        for (const ac of sampled) {
+          if (ac.hex === props.selectedHex || ac.isEmergency) {
+            labeled.push(ac);
+            occupiedCells.add(`${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`);
+            continue;
+          }
+          if (zoom < 7.8 || labeled.length >= 45) continue;
+          const cellKey = `${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`;
+          if (occupiedCells.has(cellKey)) continue;
+          occupiedCells.add(cellKey);
+          labeled.push(ac);
+        }
 
         if (labeled.length > 0) {
           layers.push(
@@ -713,21 +724,7 @@ export function FlightMap({
         <div
           role="group"
           aria-label="Altitude legend and filter"
-          style={{
-            position: 'absolute',
-            left: 16,
-            bottom: 16,
-            zIndex: 20,
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: 4,
-            padding: '6px 8px',
-            borderRadius: 'var(--radius-md)',
-            backgroundColor: 'rgba(9, 12, 16, 0.9)',
-            border: '1px solid var(--border-subtle)',
-            maxWidth: 'calc(100% - 76px)',
-          }}
+          className="map-altitude-legend"
         >
           {ALTITUDE_BANDS.map((band) => {
             const active = activeAltBand === band.id;

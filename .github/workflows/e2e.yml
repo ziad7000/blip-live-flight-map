@@ -1,0 +1,42 @@
+name: Playwright E2E & Accessibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: Playwright E2E + axe-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @blip/web exec playwright install --with-deps chromium
+
+      - name: Build packages
+        env:
+          NEXT_PUBLIC_HUB_HTTP_URL: http://localhost:4000
+          NEXT_PUBLIC_HUB_WS_URL: ws://localhost:4000/ws
+        run: pnpm build
+
+      - name: Run Playwright E2E & axe accessibility tests
+        run: pnpm --filter @blip/web test:e2e

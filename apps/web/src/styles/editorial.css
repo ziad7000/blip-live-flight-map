@@ -247,8 +247,8 @@
   .editorial-map-column {
     position: relative;
     top: 0;
-    height: 46vh;
-    min-height: 300px;
+    height: 40vh;
+    min-height: 260px;
     order: -1;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -259,6 +259,9 @@
 
   .editorial-hero {
     min-height: auto;
+    padding-top: 24px;
+    padding-bottom: 28px;
+    gap: 18px;
   }
 
   .airport-split {
@@ -304,5 +307,23 @@
 
   .airport-pill {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  .editorial-map-column {
+    height: 33vh;
+    min-height: 230px;
+  }
+
+  .map-caption-bar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    justify-content: flex-end;
+  }
+
+  .map-caption-chip {
+    display: none;
   }
 }

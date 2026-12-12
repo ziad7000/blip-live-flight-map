@@ -14,6 +14,7 @@ html {
   -moz-osx-font-smoothing: grayscale;
   color-scheme: dark;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
@@ -189,6 +190,12 @@ p {
   color: var(--text-secondary);
 }
 
+.btn-active {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .btn-sm {
   min-height: 36px;
   padding: 0 12px;
@@ -295,12 +302,28 @@ p {
 }
 
 @media (max-width: 640px) {
-  .nav-link {
-    padding: 0 8px;
-    font-size: 0.875rem;
+  .site-header {
+    padding: 0 12px;
+    gap: 8px;
   }
-  .header-right .status-detail {
+  .site-brand {
+    gap: 6px;
+    font-size: 1rem;
+  }
+  .site-nav {
+    gap: 2px;
+  }
+  .nav-link {
+    padding: 0 7px;
+    font-size: 0.8125rem;
+  }
+  .header-right .status-detail,
+  .header-right .status-label {
     display: none;
+  }
+  .header-right .status-pill {
+    padding: 4px 8px;
+    gap: 0;
   }
 }
 
@@ -554,5 +577,62 @@ p {
 
   .btn:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* Theme MapLibre GL navigation controls to match Marine Obsidian night chart */
+.maplibregl-ctrl-group {
+  background-color: rgba(15, 20, 27, 0.92) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-panel) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  background-color: transparent !important;
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--border-subtle) !important;
+}
+
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.9) sepia(0.08) hue-rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .maplibregl-ctrl-group button:hover {
+    background-color: var(--bg-surface-2) !important;
+  }
+}
+
+.map-altitude-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--radius-md);
+  background-color: rgba(9, 12, 16, 0.9);
+  border: 1px solid var(--border-subtle);
+  max-width: calc(100% - 76px);
+}
+
+@media (max-width: 640px) {
+  .map-altitude-legend {
+    left: 10px;
+    bottom: 10px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 2px;
+    padding: 4px 6px;
+    max-width: calc(100% - 20px);
   }
 }
