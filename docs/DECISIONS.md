@@ -26,3 +26,16 @@ This document captures non-obvious engineering trade-offs made while building **
 - **Trade-offs:**
   - *Pros:* $0/month hosting; single upstream poll serves 1,000+ concurrent WebSocket viewers; Vercel CDN collapses concurrent fallback viewers during Render's ~45–60s cold-start wake-up so the map is never blank or dead.
   - *Cons:* During Render idle spin-down, historical insights/trails/replay are temporarily labelled unavailable until the WebSocket handoff completes, and hourly aggregates accurately report partial tracking coverage via a `coverageRatio` fraction.
+
+---
+
+## ADR-003: Shared Stateless Adapters, Bad-Data Discard Thresholds & Failover Policy
+
+- **Context:** Both `apps/hub` (primary continuous poller) and `apps/web`'s `/api/fallback/snapshot` (Vercel CDN cold-start fallback) need to parse the exact same ADS-B upstream formats (`adsb.fi` v3/v2, `adsb.lol` v2, `airplanes.live` v2, and `OpenSky`) without code duplication or schema drift.
+- **Decision:** Keep stateless normalizers, validation filters, and multi-circle deduplication inside `@blip/shared/adapters`, while keeping stateful orchestration (`TokenBucketLimiter`, `CircuitBreaker`, `SourceManager`) in `apps/hub/src/sources`.
+  - **Bad-data discard rules:** reject records with missing/out-of-range coordinates, `seenPosSec > 30s`, altitude outside `[-1,500 ft, 65,000 ft]`, ground speed outside `[0, 750 kt]`, or positions outside the regional bounding box. Every discard category is counted in `GET /api/metrics`.
+  - **Multi-circle deduplication:** merge overlapping 220–250 NM circles by uppercase ICAO `hex`, selecting the freshest `seenPosSec` while backfilling missing metadata (`callsign`, `registration`, `typeCode`, `airline`) from the secondary observation.
+  - **Failover & politeness:** per-source token bucket enforces `≥ 1.2s` inter-request spacing and honors `Retry-After` headers; per-source circuit breaker trips after 3 failures (2 for `airplanes-live`) using exponential backoff with 50–100% jitter (`10s` base, `180s` cap) and automatically probes recovery in `half-open` state.
+- **Trade-offs:**
+  - *Pros:* Zero schema drift between hub and Vercel fallback; strict fixture-backed contract tests cover every source; polite pacing protects free community APIs.
+  - *Cons:* Rejecting `seenPosSec > 30s` drops older OpenSky states during last-resort fallback, intentionally trading raw count for position freshness and accurate interpolation.
