@@ -72,3 +72,16 @@ This document captures non-obvious engineering trade-offs made while building **
 - **Known Blind Spots (communicated honestly in UI):**
   - Airports with sparse terrestrial receivers (notably Cairo `CAI`, Hurghada `HRG`, and Sharm El Sheikh `SSH`) lose ADS-B contact above ~`18,000–22,000 ft`, so observed arrivals/departures will under-count true traffic; all counts are explicitly labelled **"observed"** alongside hourly **tracking coverage %** (`polls / expectedPolls`).
   - Route enrichment (`adsbdb.com`) is strictly transient in-memory (`6h` positive / `1h` negative TTL) to respect non-redistribution terms; route origin/destination lists therefore report explicit **route coverage %**.
+
+---
+
+## ADR-007: Live Detector Spot-Check Validation & Error Modes
+
+- **Context:** Synthetic fixture tests verify deterministic edge cases (go-around, touch-and-go, runway dropout), but real-world ADS-B streams introduce overlapping multi-airport terminal areas and imperfect external route databases.
+- **Verification Method:** Ran `ArrivalDepartureDetector` continuously against live `adsb.fi` / `adsb.lol` feeds for `9.6` minutes, capturing `22` detected events across `IST`, `ATH`, `DXB`, `SAW`, `AUH`, and `AMM`, and independently cross-checked each event with an airline callsign against `adsbdb.com`'s flight plan (`arrival => route.destination === airport`, `departure => route.origin === airport`).
+- **Observed Result:** **`17 / 20` exact matches (`85.0%`)** (`2` events had no `adsbdb` route entry).
+- **Documented Failure Modes (the 3 mismatches):**
+  1. **Turnaround callsign reuse (`THY6543` at `IST`):** `adsbdb` returned the outbound leg (`IST → STN`) while the aircraft was arriving into `IST`.
+  2. **Overlapping closely spaced terminal zones (`THY33A` `BLQ → IST` near `SAW`):** Istanbul Airport (`IST`) and Sabiha Gökçen (`SAW`) lie only ~`30 NM` apart, so low-altitude downwind/vectoring approaches occasionally pass through the neighboring `12 NM` zone.
+  3. **Stale callsign mapping / diversion (`QTR69C` near `AMM`):** `adsbdb` mapped the callsign to a different scheduled route (`DOH → DUB`).
+- **Decision:** Keep the heuristic lightweight and deterministic rather than overfitting airport polygons, report the exact `85.0%` spot-check match rate honestly in `README.md`, and label every count **"observed"** in the UI.
