@@ -1,0 +1,76 @@
+:root {
+  /* Marine Obsidian neutral ramp */
+  --bg-canvas: #090c10;
+  --bg-surface: #0f141b;
+  --bg-surface-2: #161d27;
+  --bg-surface-elevated: #1b2430;
+  --bg-overlay: rgba(9, 12, 16, 0.86);
+
+  /* Crisp 1px borders */
+  --border-subtle: #1f2a38;
+  --border-strong: #324357;
+
+  /* Tinted foreground hierarchy (WCAG AA >= 4.5:1) */
+  --text-primary: #eef2f6;
+  --text-secondary: #9eabba;
+  --text-muted: #78899d;
+
+  /* Single disciplined Signal Amber accent */
+  --accent: #e5993e;
+  --accent-hover: #f0ab54;
+  --accent-ink: #090c10;
+  --accent-soft: rgba(229, 153, 62, 0.14);
+  --accent-border: rgba(229, 153, 62, 0.42);
+
+  /* Status tokens */
+  --status-live: #34c77b;
+  --status-live-soft: rgba(52, 199, 123, 0.14);
+  --status-warn: #e5993e;
+  --status-warn-soft: rgba(229, 153, 62, 0.14);
+  --status-emergency: #e85d5d;
+  --status-emergency-soft: rgba(232, 93, 93, 0.16);
+
+  /* Altitude color ramp */
+  --alt-ground: #8c9aa8;
+  --alt-low: #e5993e;
+  --alt-mid: #d8c56d;
+  --alt-high: #5ec2b7;
+  --alt-cruise: #7ab3ef;
+
+  /* Typography */
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii (strictly architectural) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-pill: 999px;
+
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-18: 72px;
+
+  /* Motion curves (Emil Kowalski design engineering) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --dur-press: 150ms;
+  --dur-fast: 180ms;
+  --dur-med: 240ms;
+  --dur-drawer: 280ms;
+
+  /* Elevation (tinted from obsidian canvas, zero colored glow) */
+  --shadow-panel: 0 12px 32px rgba(2, 5, 10, 0.52), 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+
+  /* Layout landmarks */
+  --header-height: 64px;
+}
