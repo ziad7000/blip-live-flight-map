@@ -1,0 +1,28 @@
+# Architecture Decision Records (ADRs)
+
+This document captures non-obvious engineering trade-offs made while building **Blip**, formatted for quick reference and technical interviews.
+
+---
+
+## ADR-001: Airspace Scope Pivot & Source Selection (Milestone 0 Empirical Evidence)
+
+- **Context:** The original concept focused exclusively on Egyptian airspace (`22°N–32°N, 24.5°E–37°E`) and live arrival/departure analytics at Cairo (`CAI`), Hurghada (`HRG`), and Sharm El Sheikh (`SSH`). Before writing application code, Milestone 0 ran a live empirical probe across `adsb.lol`, `adsb.fi`, `airplanes.live`, and `OpenSky Network`.
+- **Empirical Finding:**
+  - Inside Egypt alone, free community ADS-B feeds returned only **4–9 aircraft** at any moment — all cruising above `22,000 ft` near the Mediterranean coast or Sinai — and **0 low-altitude or on-ground fixes** within `15 NM` of `CAI`, `HRG`, or `SSH`.
+  - Why: community ADS-B networks rely on volunteer 1090 MHz SDR receivers. Because private radio/SDR receivers are heavily restricted in Egypt, distant feeders in Cyprus, Greece, Jordan, and Saudi Arabia only see high-altitude jets above the radio horizon.
+  - Meanwhile, querying the immediately adjacent Eastern Mediterranean and Arabian Gulf hubs on the *exact same* free APIs returned **220–238 live aircraft** (`adsb.lol` / `adsb.fi`) and **450 live aircraft** (`OpenSky`) with **40–60 on-ground and low-altitude flights** across Istanbul (`IST`), Athens (`ATH`), and Dubai (`DXB`).
+- **Decision:** Expand Blip's tracked footprint to **Eastern Med & MENA Corridors** (`22°N–43.5°N, 20.5°E–58.5°E`) using 5 overlapping circles (≤ 250 NM each: Istanbul/Marmara, Athens/Aegean, East Med/Cyprus/Nile Delta, Red Sea/Sinai, Arabian Gulf/Dubai). Keep Egypt (`CAI`, `HRG`, `SSH`) prominently featured on the map and airport pages with an explicit, honest receiver-coverage caveat while powering live arrival/departure boards, approaching-now ETAs, and corridor density heatmaps across well-covered regional hubs (`IST`, `ATH`, `DXB`) and Egyptian transit corridors.
+- **Primary / Failover Source Order:** `adsb.fi` (`v3`, `158 ms` p50, 238 aircraft) ↔ `adsb.lol` (`v2`, `170 ms` p50, 220 aircraft) → `airplanes.live` (adapter implemented for hosts where reachable; timed out from Egypt ISP during Milestone 0) → `OpenSky Network` (slower credit-limited bounding-box last resort).
+- **Trade-offs:**
+  - *Pros:* 100% genuine live data (never fabricated); 200–350+ smoothly moving aircraft at 60 fps; verifiable live arrivals/departures at `IST`, `ATH`, and `DXB`; honest storytelling about ADS-B physics and Egypt's terrestrial receiver blind spot.
+  - *Cons:* 5 circles per cycle require ~`6.5s` of politely spaced upstream calls (`1.3s` inter-request delay) instead of 4 circles (~`5.2s`), and `CAI`/`HRG`/`SSH` observed counts remain honestly sparse.
+
+---
+
+## ADR-002: Separate Node WebSocket Hub (`blip-hub`) + Vercel CDN Fallback Route
+
+- **Context:** The frontend deploys on Vercel Hobby (`blip-byziad.vercel.app`). However, Vercel Functions are serverless with bounded execution duration (~5 minutes on Hobby) and do not share mutable in-memory state across invocations. They cannot host a continuous single-poll ADS-B loop or long-lived WebSocket fan-out connections.
+- **Decision:** Split the backend into a standalone Node.js 22 + Fastify 5 + `ws` service (`apps/hub`) deployed on Render Free Web Service, backed by Upstash Redis free tier for 48h airport aggregates and 24h corridor heatmap grids. Pair it with a Next.js route handler (`/api/fallback/snapshot`) on Vercel that reuses `@blip/shared` adapters with `Cache-Control: public, s-maxage=10, stale-while-revalidate=20`.
+- **Trade-offs:**
+  - *Pros:* $0/month hosting; single upstream poll serves 1,000+ concurrent WebSocket viewers; Vercel CDN collapses concurrent fallback viewers during Render's ~45–60s cold-start wake-up so the map is never blank or dead.
+  - *Cons:* During Render idle spin-down, historical insights/trails/replay are temporarily labelled unavailable until the WebSocket handoff completes, and hourly aggregates accurately report partial tracking coverage via a `coverageRatio` fraction.

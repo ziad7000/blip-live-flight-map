@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds & caches
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+.turbo/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Testing & verification outputs
+coverage/
+playwright-report/
+test-results/
+.tastegate*/
+
+# OS & editor
+.DS_Store
+*.log
+
+# Local spec working file (kept outside git)
+live-flight-map-spec.md
