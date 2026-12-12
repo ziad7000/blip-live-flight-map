@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: blip-hub
+    runtime: docker
+    dockerfilePath: ./apps/hub/Dockerfile
+    dockerContext: .
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: ALLOWED_ORIGINS
+        value: https://blip-byziad.vercel.app
+      - key: ACTIVE_POLL_INTERVAL_MS
+        value: "8000"
+      - key: IDLE_POLL_INTERVAL_MS
+        value: "60000"
+      - key: DEMO_MODE
+        value: "false"
+      - key: REDIS_URL
+        sync: false
+      - key: OPENSKY_CLIENT_ID
+        sync: false
+      - key: OPENSKY_CLIENT_SECRET
+        sync: false

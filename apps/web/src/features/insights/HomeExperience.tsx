@@ -253,9 +253,18 @@ export function HomeExperience() {
 
             {topAirlines.length > 0 ? (
               <div>
-                <h3 style={{ marginBottom: 12, fontSize: '0.9375rem', color: 'var(--text-secondary)' }}>
+                <h2
+                  style={{
+                    marginBottom: 12,
+                    fontSize: '0.9375rem',
+                    fontFamily: 'var(--font-sans)',
+                    fontWeight: 600,
+                    letterSpacing: 0,
+                    color: 'var(--text-secondary)',
+                  }}
+                >
                   Busiest airlines in the sky right now
-                </h3>
+                </h2>
                 <div className="bar-list">
                   {topAirlines.slice(0, 5).map((item) => (
                     <div key={item.airline} className="bar-row">
