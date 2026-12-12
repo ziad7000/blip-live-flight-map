@@ -26,8 +26,8 @@ export interface LiveRadarClientOptions {
   readonly fallbackIntervalMs?: number;
   readonly createWebSocket?: (url: string) => SocketLike;
   readonly fetchImpl?: typeof fetch;
-  readonly onSnapshot: (snap: WsSnapshotPayload, isFallback: boolean) => void;
-  readonly onDelta: (delta: WsDeltaPayload) => void;
+  readonly onSnapshot: (snap: WsSnapshotPayload, isFallback: boolean, rawBytes?: number) => void;
+  readonly onDelta: (delta: WsDeltaPayload, rawBytes?: number, rawText?: string) => void;
   readonly onStatus: (status: WsStatusPayload) => void;
   readonly onStats: (stats: LiveStatsPayload) => void;
   readonly onConnectionChange: (state: {
@@ -257,7 +257,7 @@ export class LiveRadarClient {
           this.lastSeq = msg.seq;
           this.stopFallbackPolling();
           if (this.mode !== 'live') this.emitMode('live');
-          this.callbacks.onSnapshot(msg, false);
+          this.callbacks.onSnapshot(msg, false, text.length);
         } else if (msg.t === 'd') {
           if (this.lastSeq > 0 && msg.seq > this.lastSeq + 1) {
             // Sequence gap detected -> request clean resync snapshot
@@ -267,7 +267,7 @@ export class LiveRadarClient {
             return;
           }
           this.lastSeq = msg.seq;
-          this.callbacks.onDelta(msg);
+          this.callbacks.onDelta(msg, text.length, text);
         } else if (msg.t === 'status') {
           this.callbacks.onStatus(msg);
         } else if (msg.t === 'stats') {

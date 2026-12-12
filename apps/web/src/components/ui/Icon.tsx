@@ -19,7 +19,10 @@ export type IconName =
   | 'play'
   | 'pause'
   | 'reset'
-  | 'sun-moon';
+  | 'sun-moon'
+  | 'check'
+  | 'chevron-right'
+  | 'terminal';
 
 interface IconProps extends SVGProps<SVGSVGElement> {
   readonly name: IconName;
@@ -49,7 +52,9 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
           <circle cx="12" cy="12" r="5" strokeOpacity="0.65" />
           <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
           <path d="M12 3v3" />
-          <path d="M12 12l5-5" />
+          <g className="blip-sweep-arm">
+            <path d="M12 12l5.2-5.2" />
+          </g>
         </svg>
       );
     case 'plane':
@@ -179,6 +184,25 @@ export function Icon({ name, size = 18, ...props }: IconProps) {
       return (
         <svg {...common}>
           <path d="M12 3a9 9 0 109 9 7 7 0 01-9-9z" />
+        </svg>
+      );
+    case 'check':
+      return (
+        <svg {...common}>
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      );
+    case 'chevron-right':
+      return (
+        <svg {...common}>
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      );
+    case 'terminal':
+      return (
+        <svg {...common}>
+          <path d="M4 17l6-5-6-5" />
+          <path d="M12 19h8" />
         </svg>
       );
   }

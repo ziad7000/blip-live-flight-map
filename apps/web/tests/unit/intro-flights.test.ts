@@ -26,6 +26,8 @@ function makeAircraft(
     originLat: null,
     originLon: null,
     destIata: 'IST',
+    destLat: null,
+    destLon: null,
     squawk: '2000',
     isEmergency: false,
     onGround: false,
@@ -37,6 +39,8 @@ function makeAircraft(
     trackDeg,
     isStale: false,
     ageSec: 1,
+    enteredAtMs: 0,
+    isFreshDeltaArrival: false,
     ts: Date.now(),
   };
 }

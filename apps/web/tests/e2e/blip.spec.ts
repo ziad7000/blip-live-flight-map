@@ -65,6 +65,15 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     await expect(page).toHaveURL(/mode3d=1/);
     await page.getByRole('button', { name: /^Replay$/i }).click();
     await expect(page.getByRole('region', { name: /replay scrubber/i })).toBeVisible();
+    await page.getByRole('button', { name: /Return to live/i }).click();
+
+    // Open ⌘K Command Palette, search for Istanbul, press Enter -> AirportQuickCard opens
+    await page.getByRole('button', { name: /Open quick command palette/i }).click();
+    const paletteInput = page.getByRole('searchbox', { name: /Search live flights and airports/i });
+    await expect(paletteInput).toBeVisible();
+    await paletteInput.fill('Istanbul');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('link', { name: /Open IST board/i })).toBeVisible({ timeout: 5000 });
 
     await assertNoSeriousA11yViolations(page);
   });
@@ -82,6 +91,8 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     await page.goto('/status');
     await expect(page.getByRole('heading', { level: 1, name: /Hub Status/i })).toBeVisible();
     await expect(page.getByText(/Broadcast latency p50/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('region', { name: /Live telemetry sparklines/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Inspect live WebSocket frames/i })).toBeVisible();
     await assertNoSeriousA11yViolations(page);
   });
 
@@ -175,9 +186,17 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     if (!box) throw new Error('Expected .editorial-story bounding box');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 
-    // Fire rapid wheel momentum ticks — cooldown must snap ONLY 1 chapter (now -> airports, never skipping to corridors)
+    // Casual trackpad brush (< 85px resistance) must NOT prematurely misfire a snap
+    await page.mouse.wheel(0, 28);
+    await page.waitForTimeout(300); // wait past 220ms resistance decay
+    await expect(page.getByRole('button', { name: /Jump to Right now/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+
+    // Deliberate scroll past 85px resistance commits smooth 920ms glide; rapid extra tick must NOT double-skip
     await page.mouse.wheel(0, 120);
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(100);
     await page.mouse.wheel(0, 120);
     await expect(page.getByRole('button', { name: /Jump to The airports/i })).toHaveAttribute(
       'aria-current',
@@ -186,8 +205,8 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     );
     await expect(page.locator('.map-caption-chip')).toContainText(/Terminal airspace/i);
 
-    // Wait past 650ms cooldown, scroll into Corridors chapter & verify smooth FPS + native heatmap fade
-    await page.waitForTimeout(750);
+    // Wait past 1050ms cooldown, scroll into Corridors chapter & verify smooth FPS + native heatmap fade
+    await page.waitForTimeout(1150);
     await page.mouse.wheel(0, 120);
     await expect(page.getByRole('button', { name: /Jump to The corridors/i })).toHaveAttribute(
       'aria-current',
@@ -203,7 +222,7 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     expect(corridorsFps).toBeGreaterThan(10);
 
     // Scroll to Architecture chapter, then once more to reach SiteFooter cleanly
-    await page.waitForTimeout(750);
+    await page.waitForTimeout(1150);
     await page.mouse.wheel(0, 120);
     await expect(page.getByRole('button', { name: /Jump to Architecture/i })).toHaveAttribute(
       'aria-current',
@@ -211,12 +230,12 @@ test.describe('Blip end-to-end flows and accessibility', () => {
       { timeout: 4000 },
     );
 
-    await page.waitForTimeout(750);
+    await page.waitForTimeout(1150);
     await page.mouse.wheel(0, 160);
     await expect(page.locator('footer.site-footer')).toBeInViewport({ timeout: 4000 });
 
     // Scrolling up from footer lands cleanly back on Architecture, and rail dot jumps back to Right now
-    await page.waitForTimeout(750);
+    await page.waitForTimeout(1150);
     await page.mouse.wheel(0, -160);
     await expect(page.getByRole('button', { name: /Jump to Architecture/i })).toHaveAttribute(
       'aria-current',

@@ -8,6 +8,7 @@ import {
 } from '@blip/shared';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
@@ -38,6 +39,7 @@ interface AirportDetailViewProps {
 }
 
 export function AirportDetailView({ airport }: AirportDetailViewProps) {
+  const router = useRouter();
   const [stats, setStats] = useState<AirportStatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -223,27 +225,46 @@ export function AirportDetailView({ airport }: AirportDetailViewProps) {
                             <th>Distance</th>
                             <th>Altitude</th>
                             <th>Est. ETA</th>
+                            <th aria-label="Inspect on map" />
                           </tr>
                         </thead>
                         <tbody>
-                          {stats.approachingNow.map((f) => (
-                            <tr key={f.hex}>
-                              <td className="mono">
-                                <Link href={`/explore?sel=${f.hex}`} style={{ color: 'var(--accent)' }}>
-                                  {f.callsign || f.hex}
-                                </Link>
-                              </td>
-                              <td>{f.airline || f.typeCode || 'Unknown'}</td>
-                              <td className="mono">{f.originIata || 'Unknown'}</td>
-                              <td className="mono">{f.distanceNm} NM</td>
-                              <td className="mono">
-                                {f.altBaroFt !== null ? `${f.altBaroFt.toLocaleString('en-US')} ft` : 'N/A'}
-                              </td>
-                              <td className="mono">
-                                {f.etaMinutes !== null ? `~${f.etaMinutes} min` : 'N/A'}
-                              </td>
-                            </tr>
-                          ))}
+                          {stats.approachingNow.map((f) => {
+                            const targetLat = (f.lat ?? airport.lat).toFixed(2);
+                            const targetLon = (f.lon ?? airport.lon).toFixed(2);
+                            const href = `/explore?sel=${f.hex}&lat=${targetLat}&lon=${targetLon}&z=8`;
+                            return (
+                              <tr
+                                key={f.hex}
+                                className="clickable-row"
+                                onClick={() => router.push(href)}
+                              >
+                                <td className="mono">
+                                  <Link
+                                    href={href}
+                                    style={{ color: 'var(--accent)', fontWeight: 600 }}
+                                    onClick={(e) => e.stopPropagation()}
+                                  >
+                                    {f.callsign || f.hex}
+                                  </Link>
+                                </td>
+                                <td>{f.airline || f.typeCode || 'Unknown'}</td>
+                                <td className="mono">{f.originIata || 'Unknown'}</td>
+                                <td className="mono">{f.distanceNm} NM</td>
+                                <td className="mono">
+                                  {f.altBaroFt !== null ? `${f.altBaroFt.toLocaleString('en-US')} ft` : 'N/A'}
+                                </td>
+                                <td className="mono">
+                                  {f.etaMinutes !== null ? `~${f.etaMinutes} min` : 'N/A'}
+                                </td>
+                                <td style={{ textAlign: 'right', paddingRight: 4 }}>
+                                  <span className="row-arrow" aria-hidden="true">
+                                    <Icon name="chevron-right" size={15} />
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

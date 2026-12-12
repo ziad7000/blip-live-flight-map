@@ -2,8 +2,10 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { StatusPill, type ConnectionMode } from '@/components/ui/StatusPill';
+import { useLiveStore } from '@/features/live/live-store';
 
 interface SiteHeaderProps {
   readonly connectionMode?: ConnectionMode;
@@ -11,6 +13,7 @@ interface SiteHeaderProps {
   readonly degraded?: boolean;
   readonly demoMode?: boolean;
   readonly statusDetail?: string;
+  readonly pulseKey?: number;
 }
 
 const NAV_ITEMS = [
@@ -26,8 +29,45 @@ export function SiteHeader({
   degraded,
   demoMode,
   statusDetail,
+  pulseKey,
 }: SiteHeaderProps) {
   const pathname = usePathname();
+  const storeRevision = useLiveStore((s) => s.aircraftRevision);
+  const effectivePulseKey = pulseKey ?? storeRevision;
+
+  const navRef = useRef<HTMLElement | null>(null);
+  const linkRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [indicator, setIndicator] = useState<{ x: number; width: number } | null>(null);
+
+  const activeIndex = NAV_ITEMS.findIndex((item) =>
+    item.href === '/'
+      ? pathname === '/'
+      : item.href.startsWith('/airport')
+        ? pathname.startsWith('/airport')
+        : pathname.startsWith(item.href),
+  );
+
+  const measureIndicator = useCallback(() => {
+    const navEl = navRef.current;
+    const activeEl = activeIndex >= 0 ? linkRefs.current[activeIndex] : null;
+    if (!navEl || !activeEl) {
+      setIndicator(null);
+      return;
+    }
+    setIndicator({
+      x: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+    });
+  }, [activeIndex]);
+
+  useLayoutEffect(() => {
+    measureIndicator();
+  }, [measureIndicator]);
+
+  useEffect(() => {
+    window.addEventListener('resize', measureIndicator);
+    return () => window.removeEventListener('resize', measureIndicator);
+  }, [measureIndicator]);
 
   return (
     <header className="site-header">
@@ -42,18 +82,25 @@ export function SiteHeader({
         </span>
       </Link>
 
-      <nav className="site-nav" aria-label="Primary navigation">
-        {NAV_ITEMS.map((item) => {
-          const isCurrent =
-            item.href === '/'
-              ? pathname === '/'
-              : item.href.startsWith('/airport')
-                ? pathname.startsWith('/airport')
-                : pathname.startsWith(item.href);
-
+      <nav ref={navRef} className="site-nav" aria-label="Primary navigation">
+        {indicator ? (
+          <span
+            className="nav-active-pill"
+            aria-hidden="true"
+            style={{
+              width: indicator.width,
+              transform: `translate3d(${indicator.x}px, 0, 0)`,
+            }}
+          />
+        ) : null}
+        {NAV_ITEMS.map((item, idx) => {
+          const isCurrent = idx === activeIndex;
           return (
             <Link
               key={item.href}
+              ref={(el) => {
+                linkRefs.current[idx] = el;
+              }}
               href={item.href}
               className="nav-link"
               aria-current={isCurrent ? 'page' : undefined}
@@ -71,6 +118,7 @@ export function SiteHeader({
           degraded={degraded}
           demoMode={demoMode}
           detail={statusDetail}
+          pulseKey={effectivePulseKey}
         />
       </div>
     </header>

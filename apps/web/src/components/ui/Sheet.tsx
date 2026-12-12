@@ -9,9 +9,17 @@ interface SheetProps {
   readonly onClose: () => void;
   readonly children: ReactNode;
   readonly className?: string;
+  readonly presenceState?: 'entering' | 'open' | 'exiting';
 }
 
-export function Sheet({ title, subtitle, onClose, children, className }: SheetProps) {
+export function Sheet({
+  title,
+  subtitle,
+  onClose,
+  children,
+  className,
+  presenceState = 'open',
+}: SheetProps) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -23,6 +31,7 @@ export function Sheet({ title, subtitle, onClose, children, className }: SheetPr
   return (
     <aside
       className={className ? `sheet-panel ${className}` : 'sheet-panel'}
+      data-state={presenceState}
       role="region"
       aria-label={title}
     >

@@ -7,13 +7,19 @@ import { getHubHttpUrl } from '@/lib/env';
 
 interface ReplayBarProps {
   readonly fallbackOnly: boolean;
+  readonly presenceState?: 'entering' | 'open' | 'exiting';
   readonly onApplyFrame: (frame: ReplayFrame) => void;
   readonly onExitReplay: () => void;
 }
 
 const SPEEDS = [1, 2, 5, 10] as const;
 
-export function ReplayBar({ fallbackOnly, onApplyFrame, onExitReplay }: ReplayBarProps) {
+export function ReplayBar({
+  fallbackOnly,
+  presenceState = 'open',
+  onApplyFrame,
+  onExitReplay,
+}: ReplayBarProps) {
   const [frames, setFrames] = useState<ReplayFrame[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,13 +75,51 @@ export function ReplayBar({ fallbackOnly, onApplyFrame, onExitReplay }: ReplayBa
     return () => clearInterval(timer);
   }, [playing, frames, speed, onApplyFrame]);
 
+  // Keyboard shortcuts: Space play/pause, Left/Right step single replay frames
+  useEffect(() => {
+    if (frames.length <= 1) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setPlaying(false);
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        setIndex((prev) => {
+          const next = (prev + dir + frames.length) % frames.length;
+          const frame = frames[next];
+          if (frame) onApplyFrame(frame);
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [frames, onApplyFrame]);
+
   const currentFrame = frames[index];
   const currentTimeLabel = currentFrame
     ? new Date(currentFrame.ts).toISOString().slice(11, 19) + ' UTC'
     : '--:--:-- UTC';
 
   return (
-    <div className="replay-bar" role="region" aria-label="30-minute traffic replay scrubber">
+    <div
+      className="replay-bar"
+      data-state={presenceState}
+      role="region"
+      aria-label="30-minute traffic replay scrubber"
+    >
       <div className="replay-top">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className="status-pill" data-tone="warn">

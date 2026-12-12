@@ -20,6 +20,18 @@ import { LiveRadarClient } from './ws-client';
  */
 export const liveInterpolator = new InterpolatorEngine();
 
+export interface CapturedWsFrame {
+  readonly id: string;
+  readonly type: 'snap' | 'delta';
+  readonly seq: number;
+  readonly ts: number;
+  readonly upsertCount: number;
+  readonly removedCount: number;
+  readonly bytes: number;
+  readonly snapshotBytes: number;
+  readonly preview: string;
+}
+
 interface LiveState {
   connectionMode: ConnectionMode;
   coldStartAttempt: number;
@@ -41,6 +53,8 @@ interface LiveState {
   topAirlines: AirlineCount[];
   records: RecordsSnapshot;
   aircraftRevision: number;
+  lastSnapshotBytes: number;
+  recentFrames: CapturedWsFrame[];
   startLive: () => void;
 }
 
@@ -104,6 +118,8 @@ export const useLiveStore = create<LiveState>((set) => ({
     longestTracked: null,
   },
   aircraftRevision: 0,
+  lastSnapshotBytes: 0,
+  recentFrames: [],
 
   startLive: () => {
     if (typeof window === 'undefined') return;
@@ -112,39 +128,80 @@ export const useLiveStore = create<LiveState>((set) => ({
     activeClient = new LiveRadarClient({
       hubHttpUrl: getHubHttpUrl(),
       hubWsUrl: getHubWsUrl(),
-      onSnapshot: (snap, isFallback) => {
+      onSnapshot: (snap, isFallback, rawBytes) => {
         liveInterpolator.applySnapshot(snap.ac, performance.now());
         const counts = computeFallbackCounts();
-        set((prev) => ({
-          activeSource: snap.src,
-          degraded: snap.deg,
-          demoMode: Boolean(snap.demo),
-          fallbackOnly: isFallback,
-          lastMessageAt: Date.now(),
-          lastSuccessAt: snap.ts,
-          aircraftCount: counts.total,
-          airborneCount: counts.airborne,
-          onGroundCount: counts.onGround,
-          egyptCount: counts.egypt,
-          emergencyCount: counts.emergency,
-          topAirlines: prev.topAirlines.length > 0 && !isFallback ? prev.topAirlines : counts.topAirlines,
-          aircraftRevision: prev.aircraftRevision + 1,
-        }));
+        const estimatedBytes = rawBytes ?? Math.max(256, snap.ac.length * 220);
+        set((prev) => {
+          const nextFrame: CapturedWsFrame | null = !isFallback
+            ? {
+                id: `snap-${snap.seq}-${Date.now()}`,
+                type: 'snap',
+                seq: snap.seq,
+                ts: snap.ts,
+                upsertCount: snap.ac.length,
+                removedCount: 0,
+                bytes: estimatedBytes,
+                snapshotBytes: estimatedBytes,
+                preview: `{"t":"snap","seq":${snap.seq},"ac":[${snap.ac.length} aircraft]}`,
+              }
+            : null;
+          return {
+            activeSource: snap.src,
+            degraded: snap.deg,
+            demoMode: Boolean(snap.demo),
+            fallbackOnly: isFallback,
+            lastMessageAt: Date.now(),
+            lastSuccessAt: snap.ts,
+            aircraftCount: counts.total,
+            airborneCount: counts.airborne,
+            onGroundCount: counts.onGround,
+            egyptCount: counts.egypt,
+            emergencyCount: counts.emergency,
+            topAirlines: prev.topAirlines.length > 0 && !isFallback ? prev.topAirlines : counts.topAirlines,
+            aircraftRevision: prev.aircraftRevision + 1,
+            lastSnapshotBytes: estimatedBytes,
+            recentFrames: nextFrame
+              ? [nextFrame, ...prev.recentFrames].slice(0, 25)
+              : prev.recentFrames,
+          };
+        });
       },
-      onDelta: (delta) => {
+      onDelta: (delta, rawBytes, rawText) => {
         liveInterpolator.applyDelta(delta.u, delta.r, performance.now());
         const counts = computeFallbackCounts();
-        set((prev) => ({
-          lastMessageAt: Date.now(),
-          lastSuccessAt: delta.ts,
-          fallbackOnly: false,
-          aircraftCount: counts.total,
-          airborneCount: counts.airborne,
-          onGroundCount: counts.onGround,
-          egyptCount: counts.egypt,
-          emergencyCount: counts.emergency,
-          aircraftRevision: prev.aircraftRevision + 1,
-        }));
+        const deltaBytes = rawBytes ?? JSON.stringify(delta).length;
+        const preview = rawText
+          ? rawText.length > 220
+            ? `${rawText.slice(0, 220)}…`
+            : rawText
+          : `{"t":"d","seq":${delta.seq},"u":[${delta.u.length}],"r":[${delta.r.length}]}`;
+        set((prev) => {
+          const snapBytes = prev.lastSnapshotBytes || Math.max(1024, counts.total * 220);
+          const frame: CapturedWsFrame = {
+            id: `d-${delta.seq}-${Date.now()}`,
+            type: 'delta',
+            seq: delta.seq,
+            ts: delta.ts,
+            upsertCount: delta.u.length,
+            removedCount: delta.r.length,
+            bytes: deltaBytes,
+            snapshotBytes: snapBytes,
+            preview,
+          };
+          return {
+            lastMessageAt: Date.now(),
+            lastSuccessAt: delta.ts,
+            fallbackOnly: false,
+            aircraftCount: counts.total,
+            airborneCount: counts.airborne,
+            onGroundCount: counts.onGround,
+            egyptCount: counts.egypt,
+            emergencyCount: counts.emergency,
+            aircraftRevision: prev.aircraftRevision + 1,
+            recentFrames: [frame, ...prev.recentFrames].slice(0, 25),
+          };
+        });
       },
       onStatus: (status) => {
         set({

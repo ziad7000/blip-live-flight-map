@@ -54,6 +54,58 @@
   width: 210px;
 }
 
+.explore-input-with-kbd {
+  padding-right: 44px;
+  width: 240px;
+}
+
+.kbd-trigger {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    transform var(--dur-press) var(--ease-out);
+}
+
+.kbd-trigger:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .kbd-trigger:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+}
+
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
 @media (max-width: 767px) {
   .explore-input,
   .explore-select {
@@ -214,6 +266,194 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    transform var(--dur-drawer) var(--ease-drawer),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.replay-bar[data-state='entering'],
+.replay-bar[data-state='exiting'] {
+  opacity: 0;
+  transform: translate3d(0, 18px, 0);
+  pointer-events: none;
+}
+
+/* Route progress bar inside AircraftCard */
+.route-progress-track {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  margin: 0 8px;
+  background-color: var(--border-strong);
+  border-radius: 2px;
+}
+
+.route-progress-fill {
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent);
+  border-radius: 2px;
+  transform-origin: left center;
+  transition: transform 420ms var(--ease-out);
+}
+
+.route-progress-plane {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  background-color: var(--bg-surface-2);
+  padding: 0 2px;
+  transition: left 420ms var(--ease-out);
+}
+
+.morph-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Glass-obsidian ⌘K Command Palette */
+.cmd-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: clamp(56px, 12vh, 120px) 16px 24px;
+  background-color: rgba(5, 8, 12, 0.72);
+  backdrop-filter: blur(6px);
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+}
+
+.cmd-backdrop[data-state='entering'],
+.cmd-backdrop[data-state='exiting'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cmd-modal {
+  width: min(560px, 100%);
+  border-radius: 10px;
+  background-color: rgba(15, 20, 27, 0.96);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 24px 64px rgba(2, 5, 10, 0.78);
+  overflow: hidden;
+  transform: scale(1) translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform 200ms var(--ease-out),
+    opacity 180ms var(--ease-out);
+}
+
+.cmd-modal[data-state='entering'],
+.cmd-modal[data-state='exiting'] {
+  transform: scale(0.96) translate3d(0, -6px, 0);
+  opacity: 0;
+}
+
+.cmd-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.cmd-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+  outline: none;
+}
+
+.cmd-input::placeholder {
+  color: var(--text-muted);
+}
+
+.cmd-results {
+  max-height: min(400px, 55dvh);
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.cmd-list-inner {
+  position: relative;
+}
+
+.cmd-active-slider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  pointer-events: none;
+  transition: transform 150ms var(--ease-out);
+}
+
+.cmd-item {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.cmd-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.cmd-footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: rgba(9, 12, 16, 0.75);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay-bar,
+  .cmd-backdrop,
+  .cmd-modal,
+  .cmd-active-slider,
+  .route-progress-fill,
+  .route-progress-plane {
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .replay-top {

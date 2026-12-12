@@ -11,6 +11,8 @@ export const ApproachingFlightSchema = z.object({
   altBaroFt: z.number().nullable(),
   groundSpeedKt: z.number().nullable(),
   etaMinutes: z.number().nullable(),
+  lat: z.number().optional(),
+  lon: z.number().optional(),
 });
 
 export type ApproachingFlight = z.infer<typeof ApproachingFlightSchema>;
@@ -274,6 +276,17 @@ export const SourceMetricSchema = z.object({
 
 export type SourceMetric = z.infer<typeof SourceMetricSchema>;
 
+export const MetricHistoryPointSchema = z.object({
+  ts: z.number(),
+  p50Ms: z.number(),
+  p95Ms: z.number(),
+  reductionPct: z.number(),
+  aircraftTracked: z.number().int().min(0),
+  connectedClients: z.number().int().min(0),
+});
+
+export type MetricHistoryPoint = z.infer<typeof MetricHistoryPointSchema>;
+
 export const MetricsResponseSchema = z.object({
   ts: z.number(),
   uptimeSec: z.number(),
@@ -318,6 +331,7 @@ export const MetricsResponseSchema = z.object({
     rss: z.number(),
     heapUsed: z.number(),
   }),
+  history: z.array(MetricHistoryPointSchema).optional(),
 });
 
 export type MetricsResponse = z.infer<typeof MetricsResponseSchema>;

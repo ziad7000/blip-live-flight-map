@@ -61,7 +61,10 @@ const CHAPTER_LABELS: Record<ChapterId, string> = {
   corridors: 'The corridors',
   architecture: 'Architecture',
 };
-const SNAP_COOLDOWN_MS = 650;
+const SNAP_COOLDOWN_MS = 1050;
+const SNAP_GLIDE_MS = 920;
+const WHEEL_RESISTANCE_PX = 85;
+const WHEEL_DECAY_MS = 220;
 
 const FEATURED_CODES: readonly FeaturedCode[] = ['IST', 'ATH', 'DXB', 'CAI'];
 
@@ -79,11 +82,18 @@ export function HomeExperience() {
   const [statsLoading, setStatsLoading] = useState(false);
   const [heatmapCells, setHeatmapCells] = useState<[number, number, number][]>([]);
   const [heatmapHours, setHeatmapHours] = useState(0);
+  const [hoveredAirline, setHoveredAirline] = useState<string | null>(null);
+  const [hoveredHex, setHoveredHex] = useState<string | null>(null);
 
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLElement | null>(null);
   const footerRef = useRef<HTMLDivElement | null>(null);
   const activeChapterRef = useRef<ChapterId>('now');
   const lastSnapMsRef = useRef(0);
+  const glideRafRef = useRef(0);
+  const wheelAccumRef = useRef(0);
+  const wheelDirRef = useRef<1 | -1 | 0>(0);
+  const wheelDecayTimerRef = useRef<number | null>(null);
 
   const chapterRefs = useRef<Record<ChapterId, HTMLElement | null>>({
     now: null,
@@ -112,34 +122,109 @@ export function HomeExperience() {
 
   useEffect(() => acquireLiveConnection(), []);
 
-  const scrollToChapter = useCallback((chapterId: ChapterId) => {
-    const el = chapterRefs.current[chapterId];
-    const container = storyContainerRef.current;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth';
-
-    lastSnapMsRef.current = performance.now();
-    activeChapterRef.current = chapterId;
-    setActiveChapter(chapterId);
-
-    if (!el) return;
-    if (window.innerWidth > 1024 && container) {
-      container.scrollTo({ top: el.offsetTop, behavior });
-    } else {
-      el.scrollIntoView({ behavior, block: 'start' });
-    }
+  const setRailResistance = useCallback((ratio: number, dir: 1 | -1 = 1) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    rail.style.setProperty('--snap-resist', Math.min(1, Math.max(0, ratio)).toFixed(3));
+    rail.style.setProperty('--snap-dir', String(dir));
   }, []);
+
+  const resetWheelResistance = useCallback(() => {
+    wheelAccumRef.current = 0;
+    wheelDirRef.current = 0;
+    if (wheelDecayTimerRef.current !== null) {
+      clearTimeout(wheelDecayTimerRef.current);
+      wheelDecayTimerRef.current = null;
+    }
+    setRailResistance(0, 1);
+  }, [setRailResistance]);
+
+  /**
+   * Custom 920ms rAF cubic ease-in-out scroll glide with temporary CSS scroll-snap
+   * disable so browser snap never fights or jerks the transition.
+   */
+  const glideContainerTo = useCallback(
+    (targetTop: number) => {
+      const container = storyContainerRef.current;
+      if (!container) return;
+
+      if (glideRafRef.current) {
+        cancelAnimationFrame(glideRafRef.current);
+        glideRafRef.current = 0;
+      }
+
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const clampedTarget = Math.max(
+        0,
+        Math.min(targetTop, Math.max(0, container.scrollHeight - container.clientHeight)),
+      );
+
+      if (reducedMotion) {
+        container.scrollTop = clampedTarget;
+        return;
+      }
+
+      const startTop = container.scrollTop;
+      const delta = clampedTarget - startTop;
+      if (Math.abs(delta) < 1) return;
+
+      container.style.scrollSnapType = 'none';
+      container.style.scrollBehavior = 'auto';
+      const startMs = performance.now();
+
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startMs) / SNAP_GLIDE_MS);
+        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        container.scrollTop = startTop + delta * eased;
+        if (t < 1) {
+          glideRafRef.current = requestAnimationFrame(step);
+        } else {
+          glideRafRef.current = 0;
+          container.scrollTop = clampedTarget;
+          container.style.scrollSnapType = '';
+          container.style.scrollBehavior = '';
+        }
+      };
+
+      glideRafRef.current = requestAnimationFrame(step);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    return () => {
+      if (glideRafRef.current) cancelAnimationFrame(glideRafRef.current);
+      if (wheelDecayTimerRef.current !== null) clearTimeout(wheelDecayTimerRef.current);
+    };
+  }, []);
+
+  const scrollToChapter = useCallback(
+    (chapterId: ChapterId) => {
+      const el = chapterRefs.current[chapterId];
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      resetWheelResistance();
+      lastSnapMsRef.current = performance.now();
+      activeChapterRef.current = chapterId;
+      setActiveChapter(chapterId);
+
+      if (!el) return;
+      if (window.innerWidth > 1024 && storyContainerRef.current) {
+        glideContainerTo(el.offsetTop);
+      } else {
+        el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+      }
+    },
+    [glideContainerTo, resetWheelResistance],
+  );
 
   const scrollToFooter = useCallback(() => {
     const container = storyContainerRef.current;
     if (!container || window.innerWidth <= 1024) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    resetWheelResistance();
     lastSnapMsRef.current = performance.now();
-    container.scrollTo({
-      top: Math.max(0, container.scrollHeight - container.clientHeight),
-      behavior: reducedMotion ? 'auto' : 'smooth',
-    });
-  }, []);
+    glideContainerTo(Math.max(0, container.scrollHeight - container.clientHeight));
+  }, [glideContainerTo, resetWheelResistance]);
 
   // Scroll-linked chapter observer anchored to storyContainerRef on desktop (> 1024px)
   useEffect(() => {
@@ -259,9 +344,60 @@ export function HomeExperience() {
 
     const onWheel = (e: WheelEvent) => {
       if (window.innerWidth <= 1024) return;
-      // Ignore horizontal gestures or micro-jitter
-      if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || Math.abs(e.deltaY) < 4) return;
-      handleBoundaryStep(e.deltaY > 0 ? 1 : -1, () => e.preventDefault());
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || Math.abs(e.deltaY) < 1) return;
+
+      const now = performance.now();
+      if (now - lastSnapMsRef.current < SNAP_COOLDOWN_MS) {
+        e.preventDefault();
+        resetWheelResistance();
+        return;
+      }
+
+      const dir: 1 | -1 = e.deltaY > 0 ? 1 : -1;
+      const currentId = activeChapterRef.current;
+      const currentEl = chapterRefs.current[currentId];
+      if (!currentEl) return;
+
+      const viewTop = container.scrollTop;
+      const viewBottom = viewTop + container.clientHeight;
+      const elTop = currentEl.offsetTop;
+      const elBottom = elTop + currentEl.offsetHeight;
+      const chapterOverflows = currentEl.offsetHeight > container.clientHeight + 36;
+      const atBoundary =
+        !chapterOverflows ||
+        (dir > 0 && viewBottom >= elBottom - 20) ||
+        (dir < 0 && viewTop <= elTop + 20);
+
+      if (!atBoundary) {
+        resetWheelResistance();
+        return;
+      }
+
+      // Mouse wheel notch (deltaMode === 1) commits immediately; trackpad pixels accumulate ~85px resistance
+      if (e.deltaMode === 1) {
+        handleBoundaryStep(dir, () => e.preventDefault());
+        return;
+      }
+
+      e.preventDefault();
+      if (wheelDirRef.current !== dir) {
+        wheelAccumRef.current = 0;
+        wheelDirRef.current = dir;
+      }
+      wheelAccumRef.current += Math.abs(e.deltaY);
+      setRailResistance(wheelAccumRef.current / WHEEL_RESISTANCE_PX, dir);
+
+      if (wheelDecayTimerRef.current !== null) clearTimeout(wheelDecayTimerRef.current);
+      wheelDecayTimerRef.current = window.setTimeout(() => {
+        resetWheelResistance();
+      }, WHEEL_DECAY_MS);
+
+      if (wheelAccumRef.current >= WHEEL_RESISTANCE_PX) {
+        resetWheelResistance();
+        handleBoundaryStep(dir, () => {
+          // already prevented
+        });
+      }
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -291,7 +427,7 @@ export function HomeExperience() {
       container.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [scrollToChapter, scrollToFooter]);
+  }, [resetWheelResistance, scrollToChapter, scrollToFooter, setRailResistance]);
 
   // Fetch selected featured airport stats from hub
   useEffect(() => {
@@ -374,7 +510,7 @@ export function HomeExperience() {
       <div className="editorial-layout">
         {/* Left snap-scrolling editorial column + minimal chapter rail */}
         <div className="editorial-story-column">
-          <nav className="chapter-rail" aria-label="Story chapters">
+          <nav ref={railRef} className="chapter-rail" aria-label="Story chapters">
             {CHAPTER_ORDER.map((id) => (
               <button
                 key={id}
@@ -393,105 +529,123 @@ export function HomeExperience() {
           <div ref={storyContainerRef} className="editorial-story">
             <main id="main-content">
           {/* Chapter 1: Right now (Hero fits first viewport with primary CTA visible) */}
-          <section
-            ref={(el) => {
-              chapterRefs.current.now = el;
-            }}
-            data-chapter="now"
-            className="editorial-chapter editorial-hero"
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <h1>Every flight crossing the Eastern Med, Egypt, and the Gulf, live.</h1>
-              <p className="editorial-lead">
-                Blip polls open ADS-B feeds once per cycle and fans compact WebSocket deltas out to every viewer. Client-side great-circle dead reckoning turns coarse fixes into smooth 60 fps flight paths.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <Link href="/explore" className="btn btn-primary">
-                Open live explorer
-                <Icon name="arrow-up-right" size={16} />
-              </Link>
-              <Link href="/status" className="btn">
-                <Icon name="activity" size={16} />
-                Hub telemetry
-              </Link>
-            </div>
-
-            {connectionMode === 'fallback' || connectionMode === 'reconnecting' ? (
-              <ColdStartBanner
-                attempt={coldStartAttempt}
-                hasFallbackPositions={hasFallbackPositions}
-              />
-            ) : null}
-
-            <div className="metric-strip" aria-label="Live airspace totals">
-              <div className="metric-cell">
-                <div className="metric-value">
-                  <RollingNumber value={aircraftCount} />
-                </div>
-                <div className="metric-label">Tracked right now</div>
+            <section
+              ref={(el) => {
+                chapterRefs.current.now = el;
+              }}
+              data-chapter="now"
+              data-active={activeChapter === 'now' ? 'true' : 'false'}
+              className="editorial-chapter editorial-hero"
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <h1 className="hero-stagger hero-stagger-1">
+                  Every flight crossing the Eastern Med, Egypt, and the Gulf, live.
+                </h1>
+                <p className="editorial-lead hero-stagger hero-stagger-2">
+                  Blip polls open ADS-B feeds once per cycle and fans compact WebSocket deltas out to every viewer. Client-side great-circle dead reckoning turns coarse fixes into smooth 60 fps flight paths.
+                </p>
               </div>
-              <div className="metric-cell">
-                <div className="metric-value">
-                  <RollingNumber value={airborneCount} />
-                </div>
-                <div className="metric-label">Airborne</div>
-              </div>
-              <div className="metric-cell">
-                <div className="metric-value">
-                  <RollingNumber value={egyptCount} />
-                </div>
-                <div className="metric-label">Over Egypt bbox</div>
-              </div>
-            </div>
 
-            {topAirlines.length > 0 ? (
-              <div>
-                <h2
-                  style={{
-                    marginBottom: 12,
-                    fontSize: '0.9375rem',
-                    fontFamily: 'var(--font-sans)',
-                    fontWeight: 600,
-                    letterSpacing: 0,
-                    color: 'var(--text-secondary)',
-                  }}
-                >
-                  Busiest airlines in the sky right now
-                </h2>
-                <div className="bar-list">
-                  {topAirlines.slice(0, 5).map((item) => (
-                    <div key={item.airline} className="bar-row">
-                      <div style={{ minWidth: 0 }}>
-                        <div
-                          style={{
-                            fontSize: '0.875rem',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
-                          }}
+              <div className="hero-stagger hero-stagger-3" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                <Link href="/explore" className="btn btn-primary">
+                  Open live explorer
+                  <Icon name="arrow-up-right" size={16} />
+                </Link>
+                <Link href="/status" className="btn">
+                  <Icon name="activity" size={16} />
+                  Hub telemetry
+                </Link>
+              </div>
+
+              {connectionMode === 'fallback' || connectionMode === 'reconnecting' ? (
+                <ColdStartBanner
+                  attempt={coldStartAttempt}
+                  hasFallbackPositions={hasFallbackPositions}
+                />
+              ) : null}
+
+              <div className="metric-strip hero-stagger hero-stagger-4" aria-label="Live airspace totals">
+                <div className="metric-cell">
+                  <div className="metric-value">
+                    <RollingNumber value={aircraftCount} />
+                  </div>
+                  <div className="metric-label">Tracked right now</div>
+                </div>
+                <div className="metric-cell">
+                  <div className="metric-value">
+                    <RollingNumber value={airborneCount} />
+                  </div>
+                  <div className="metric-label">Airborne</div>
+                </div>
+                <div className="metric-cell">
+                  <div className="metric-value">
+                    <RollingNumber value={egyptCount} />
+                  </div>
+                  <div className="metric-label">Over Egypt bbox</div>
+                </div>
+              </div>
+
+              {topAirlines.length > 0 ? (
+                <div className="hero-stagger hero-stagger-5">
+                  <h2
+                    style={{
+                      marginBottom: 10,
+                      fontSize: '0.9375rem',
+                      fontFamily: 'var(--font-sans)',
+                      fontWeight: 600,
+                      letterSpacing: 0,
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Busiest airlines in the sky right now
+                  </h2>
+                  <div className="bar-list">
+                    {topAirlines.slice(0, 5).map((item) => {
+                      const active = hoveredAirline === item.airline;
+                      return (
+                        <button
+                          key={item.airline}
+                          type="button"
+                          className="bar-row"
+                          data-highlighted={active ? 'true' : 'false'}
+                          onMouseEnter={() => setHoveredAirline(item.airline)}
+                          onMouseLeave={() => setHoveredAirline(null)}
+                          onFocus={() => setHoveredAirline(item.airline)}
+                          onBlur={() => setHoveredAirline(null)}
+                          onClick={() =>
+                            setHoveredAirline((prev) => (prev === item.airline ? null : item.airline))
+                          }
                         >
-                          {item.airline}
-                        </div>
-                        <div className="bar-track" aria-hidden="true">
-                          <div
-                            className="bar-fill"
-                            style={{
-                              transform: `scaleX(${Math.max(0.06, item.count / maxAirlineCount)})`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                      <span className="mono" style={{ textAlign: 'right', fontSize: '0.875rem' }}>
-                        {item.count}
-                      </span>
-                    </div>
-                  ))}
+                          <div style={{ minWidth: 0 }}>
+                            <div
+                              style={{
+                                fontSize: '0.875rem',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {item.airline}
+                            </div>
+                            <div className="bar-track" aria-hidden="true">
+                              <div
+                                className="bar-fill"
+                                style={{
+                                  transform: `scaleX(${Math.max(0.06, item.count / maxAirlineCount)})`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <span className="mono" style={{ textAlign: 'right', fontSize: '0.875rem' }}>
+                            <RollingNumber value={item.count} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ) : null}
-          </section>
+              ) : null}
+            </section>
 
           {/* Chapter 2: The airports (Interactive segmented hub switcher + hourly SVG chart + approaching board) */}
           <section
@@ -499,6 +653,7 @@ export function HomeExperience() {
               chapterRefs.current.airports = el;
             }}
             data-chapter="airports"
+            data-active={activeChapter === 'airports' ? 'true' : 'false'}
             className="editorial-chapter"
             style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
@@ -628,6 +783,7 @@ export function HomeExperience() {
               chapterRefs.current.corridors = el;
             }}
             data-chapter="corridors"
+            data-active={activeChapter === 'corridors' ? 'true' : 'false'}
             className="editorial-chapter"
             style={{ display: 'flex', flexDirection: 'column', gap: 18 }}
           >
@@ -661,10 +817,18 @@ export function HomeExperience() {
                   <table className="blip-table">
                     <tbody>
                       {records.highest ? (
-                        <tr>
+                        <tr
+                          onMouseEnter={() => setHoveredHex(records.highest?.hex ?? null)}
+                          onMouseLeave={() => setHoveredHex(null)}
+                        >
                           <td style={{ color: 'var(--text-secondary)' }}>Highest altitude</td>
                           <td className="mono">
-                            <Link href={`/explore?sel=${records.highest.hex}`} style={{ color: 'var(--accent)' }}>
+                            <Link
+                              href={`/explore?sel=${records.highest.hex}`}
+                              style={{ color: 'var(--accent)' }}
+                              onFocus={() => setHoveredHex(records.highest?.hex ?? null)}
+                              onBlur={() => setHoveredHex(null)}
+                            >
                               {records.highest.callsign || records.highest.hex}
                             </Link>
                           </td>
@@ -674,10 +838,18 @@ export function HomeExperience() {
                         </tr>
                       ) : null}
                       {records.fastest ? (
-                        <tr>
+                        <tr
+                          onMouseEnter={() => setHoveredHex(records.fastest?.hex ?? null)}
+                          onMouseLeave={() => setHoveredHex(null)}
+                        >
                           <td style={{ color: 'var(--text-secondary)' }}>Fastest ground speed</td>
                           <td className="mono">
-                            <Link href={`/explore?sel=${records.fastest.hex}`} style={{ color: 'var(--accent)' }}>
+                            <Link
+                              href={`/explore?sel=${records.fastest.hex}`}
+                              style={{ color: 'var(--accent)' }}
+                              onFocus={() => setHoveredHex(records.fastest?.hex ?? null)}
+                              onBlur={() => setHoveredHex(null)}
+                            >
                               {records.fastest.callsign || records.fastest.hex}
                             </Link>
                           </td>
@@ -687,10 +859,18 @@ export function HomeExperience() {
                         </tr>
                       ) : null}
                       {records.slowestDescent ? (
-                        <tr>
+                        <tr
+                          onMouseEnter={() => setHoveredHex(records.slowestDescent?.hex ?? null)}
+                          onMouseLeave={() => setHoveredHex(null)}
+                        >
                           <td style={{ color: 'var(--text-secondary)' }}>Gentlest descent</td>
                           <td className="mono">
-                            <Link href={`/explore?sel=${records.slowestDescent.hex}`} style={{ color: 'var(--accent)' }}>
+                            <Link
+                              href={`/explore?sel=${records.slowestDescent.hex}`}
+                              style={{ color: 'var(--accent)' }}
+                              onFocus={() => setHoveredHex(records.slowestDescent?.hex ?? null)}
+                              onBlur={() => setHoveredHex(null)}
+                            >
                               {records.slowestDescent.callsign || records.slowestDescent.hex}
                             </Link>
                           </td>
@@ -700,10 +880,18 @@ export function HomeExperience() {
                         </tr>
                       ) : null}
                       {records.longestTracked ? (
-                        <tr>
+                        <tr
+                          onMouseEnter={() => setHoveredHex(records.longestTracked?.hex ?? null)}
+                          onMouseLeave={() => setHoveredHex(null)}
+                        >
                           <td style={{ color: 'var(--text-secondary)' }}>Longest tracked</td>
                           <td className="mono">
-                            <Link href={`/explore?sel=${records.longestTracked.hex}`} style={{ color: 'var(--accent)' }}>
+                            <Link
+                              href={`/explore?sel=${records.longestTracked.hex}`}
+                              style={{ color: 'var(--accent)' }}
+                              onFocus={() => setHoveredHex(records.longestTracked?.hex ?? null)}
+                              onBlur={() => setHoveredHex(null)}
+                            >
                               {records.longestTracked.callsign || records.longestTracked.hex}
                             </Link>
                           </td>
@@ -725,6 +913,7 @@ export function HomeExperience() {
               chapterRefs.current.architecture = el;
             }}
             data-chapter="architecture"
+            data-active={activeChapter === 'architecture' ? 'true' : 'false'}
             className="editorial-chapter"
             style={{ display: 'flex', flexDirection: 'column', gap: 18, borderBottom: 0 }}
           >
@@ -799,6 +988,8 @@ export function HomeExperience() {
             interactive={false}
             introAnimation={true}
             introCancel={activeChapter !== 'now'}
+            highlightAirline={hoveredAirline}
+            pulseHex={hoveredHex}
             showPlanes={activeChapter !== 'corridors'}
             showHeatmap={activeChapter === 'corridors'}
             heatmapCells={heatmapCells}

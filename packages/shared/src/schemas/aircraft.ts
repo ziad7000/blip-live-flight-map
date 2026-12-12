@@ -12,6 +12,8 @@ export const AircraftRouteSchema = z.object({
   destIcao: z.string().nullable(),
   destName: z.string().nullable(),
   destCity: z.string().nullable(),
+  destLat: z.number().min(-90).max(90).nullable().optional(),
+  destLon: z.number().min(-180).max(180).nullable().optional(),
   airlineName: z.string().nullable(),
   fetchedAt: z.number(),
 });
@@ -38,6 +40,8 @@ export const AircraftSchema = z.object({
   originLat: z.number().min(-90).max(90).nullable().optional(),
   originLon: z.number().min(-180).max(180).nullable().optional(),
   destIata: z.string().nullable(),
+  destLat: z.number().min(-90).max(90).nullable().optional(),
+  destLon: z.number().min(-180).max(180).nullable().optional(),
   seenPosSec: z.number().min(0),
   ts: z.number(),
 });
@@ -68,6 +72,8 @@ export const AircraftPatchSchema = z.object({
   ola: z.number().min(-90).max(90).nullable().optional(),
   olo: z.number().min(-180).max(180).nullable().optional(),
   di: z.string().nullable().optional(),
+  dla: z.number().min(-90).max(90).nullable().optional(),
+  dlo: z.number().min(-180).max(180).nullable().optional(),
   sp: z.number().min(0).optional(),
   ts: z.number().optional(),
 });
@@ -125,6 +131,12 @@ export function encodeAircraftFull(ac: Aircraft): AircraftPatch {
       ? { olo: Number(ac.originLon.toFixed(2)) }
       : {}),
     di: ac.destIata,
+    ...(ac.destLat !== undefined && ac.destLat !== null
+      ? { dla: Number(ac.destLat.toFixed(2)) }
+      : {}),
+    ...(ac.destLon !== undefined && ac.destLon !== null
+      ? { dlo: Number(ac.destLon.toFixed(2)) }
+      : {}),
     sp: Number(ac.seenPosSec.toFixed(1)),
     ts: ac.ts,
   };
@@ -156,6 +168,8 @@ export function diffAircraftPatch(prev: Aircraft, next: Aircraft): AircraftPatch
     'ola',
     'olo',
     'di',
+    'dla',
+    'dlo',
     'sp',
   ] as const;
 
@@ -194,6 +208,8 @@ export function applyAircraftPatch(prev: Aircraft | undefined, patch: AircraftPa
     originLat: patch.ola !== undefined ? patch.ola : (prev?.originLat ?? null),
     originLon: patch.olo !== undefined ? patch.olo : (prev?.originLon ?? null),
     destIata: patch.di !== undefined ? patch.di : (prev?.destIata ?? null),
+    destLat: patch.dla !== undefined ? patch.dla : (prev?.destLat ?? null),
+    destLon: patch.dlo !== undefined ? patch.dlo : (prev?.destLon ?? null),
     seenPosSec: patch.sp !== undefined ? patch.sp : (prev?.seenPosSec ?? 0),
     ts: patch.ts !== undefined ? patch.ts : (prev?.ts ?? Date.now()),
   };

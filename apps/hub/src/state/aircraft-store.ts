@@ -94,6 +94,8 @@ export class AircraftStore {
         originLat: incoming.originLat ?? existing.aircraft.originLat ?? null,
         originLon: incoming.originLon ?? existing.aircraft.originLon ?? null,
         destIata: incoming.destIata ?? existing.aircraft.destIata,
+        destLat: incoming.destLat ?? existing.aircraft.destLat ?? null,
+        destLon: incoming.destLon ?? existing.aircraft.destLon ?? null,
       };
 
       const patch = diffAircraftPatch(existing.aircraft, merged);
@@ -125,6 +127,8 @@ export class AircraftStore {
     nowMs = Date.now(),
     originLat: number | null = null,
     originLon: number | null = null,
+    destLat: number | null = null,
+    destLon: number | null = null,
   ): AircraftPatch | null {
     const entry = this.entries.get(hex.toUpperCase());
     if (!entry) return null;
@@ -135,6 +139,8 @@ export class AircraftStore {
       originLat: originLat ?? entry.aircraft.originLat ?? null,
       originLon: originLon ?? entry.aircraft.originLon ?? null,
       destIata: destIata ?? entry.aircraft.destIata,
+      destLat: destLat ?? entry.aircraft.destLat ?? null,
+      destLon: destLon ?? entry.aircraft.destLon ?? null,
       airline: entry.aircraft.airline ?? airlineName,
       ts: nowMs,
     };

@@ -55,6 +55,8 @@ export function computeApproachingNow(
       altBaroFt: ac.altBaroFt,
       groundSpeedKt: gs,
       etaMinutes,
+      lat: Number(ac.lat.toFixed(3)),
+      lon: Number(ac.lon.toFixed(3)),
     });
   }
 

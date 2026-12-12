@@ -18,6 +18,8 @@ export interface RenderedAircraft {
   readonly originLat: number | null;
   readonly originLon: number | null;
   readonly destIata: string | null;
+  readonly destLat: number | null;
+  readonly destLon: number | null;
   readonly squawk: string | null;
   readonly isEmergency: boolean;
   readonly onGround: boolean;
@@ -29,6 +31,8 @@ export interface RenderedAircraft {
   readonly trackDeg: number;
   readonly isStale: boolean;
   readonly ageSec: number;
+  readonly enteredAtMs: number;
+  readonly isFreshDeltaArrival: boolean;
   readonly ts: number;
 }
 
@@ -42,6 +46,8 @@ interface BlendOrigin {
 interface InternalTrack {
   aircraft: Aircraft;
   fixReceivedMs: number;
+  enteredAtMs: number;
+  fromDelta: boolean;
   blendFrom: BlendOrigin | null;
   blendStartMs: number;
   lastSampledLat: number;
@@ -63,6 +69,7 @@ export class InterpolatorEngine {
   private readonly tracks = new Map<string, InternalTrack>();
   private readonly blendDurationMs: number;
   private readonly maxExtrapolationSec: number;
+  private hasHydratedSnapshot = false;
 
   constructor(options: InterpolatorOptions = {}) {
     this.blendDurationMs = options.blendDurationMs ?? 450;
@@ -75,6 +82,7 @@ export class InterpolatorEngine {
 
   clear(): void {
     this.tracks.clear();
+    this.hasHydratedSnapshot = false;
   }
 
   getAircraft(hex: string): Aircraft | undefined {
@@ -92,16 +100,18 @@ export class InterpolatorEngine {
   /** Replace the full fleet from a snapshot while preserving smooth blend origins for existing aircraft. */
   applySnapshot(patches: readonly AircraftPatch[], nowMs = performance.now()): void {
     const nextHexes = new Set<string>();
+    const isInitial = !this.hasHydratedSnapshot;
     for (const patch of patches) {
       const hex = patch.h.toUpperCase();
       nextHexes.add(hex);
-      this.upsertPatch(patch, nowMs);
+      this.upsertPatch(patch, nowMs, !isInitial);
     }
     for (const hex of this.tracks.keys()) {
       if (!nextHexes.has(hex)) {
         this.tracks.delete(hex);
       }
     }
+    this.hasHydratedSnapshot = true;
   }
 
   /** Apply an incremental delta (upserts + removals). */
@@ -111,14 +121,14 @@ export class InterpolatorEngine {
     nowMs = performance.now(),
   ): void {
     for (const patch of upserts) {
-      this.upsertPatch(patch, nowMs);
+      this.upsertPatch(patch, nowMs, this.hasHydratedSnapshot);
     }
     for (const hex of removed) {
       this.tracks.delete(hex.toUpperCase());
     }
   }
 
-  private upsertPatch(patch: AircraftPatch, nowMs: number): void {
+  private upsertPatch(patch: AircraftPatch, nowMs: number, fromDelta: boolean): void {
     const hex = patch.h.toUpperCase();
     const existing = this.tracks.get(hex);
     const merged = applyAircraftPatch(existing?.aircraft, { ...patch, h: hex });
@@ -128,6 +138,8 @@ export class InterpolatorEngine {
       this.tracks.set(hex, {
         aircraft: merged,
         fixReceivedMs: nowMs,
+        enteredAtMs: nowMs,
+        fromDelta,
         blendFrom: null,
         blendStartMs: nowMs,
         lastSampledLat: merged.lat,
@@ -206,6 +218,8 @@ export class InterpolatorEngine {
       originLat: ac.originLat ?? null,
       originLon: ac.originLon ?? null,
       destIata: ac.destIata,
+      destLat: ac.destLat ?? null,
+      destLon: ac.destLon ?? null,
       squawk: ac.squawk,
       isEmergency,
       onGround: ac.onGround,
@@ -217,6 +231,8 @@ export class InterpolatorEngine {
       trackDeg,
       isStale,
       ageSec: Math.round(dtSec + ac.seenPosSec),
+      enteredAtMs: track.enteredAtMs,
+      isFreshDeltaArrival: track.fromDelta && nowMs - track.enteredAtMs < 1200,
       ts: ac.ts,
     };
   }

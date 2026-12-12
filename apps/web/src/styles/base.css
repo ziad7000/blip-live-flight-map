@@ -261,6 +261,20 @@ p {
   color: var(--accent);
 }
 
+.brand-blip .blip-sweep-arm {
+  transform-origin: 12px 12px;
+  animation: blip-radar-sweep 4.8s linear infinite;
+}
+
+@keyframes blip-radar-sweep {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
@@ -289,12 +303,40 @@ p {
 }
 
 .site-nav {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
 }
 
+.nav-active-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+  transition:
+    transform var(--dur-med) var(--ease-out),
+    width var(--dur-med) var(--ease-out);
+}
+
+.nav-active-pill::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background-color: var(--accent);
+}
+
 .nav-link {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -310,13 +352,14 @@ p {
 
 .nav-link[aria-current='page'] {
   color: var(--text-primary);
-  background-color: var(--bg-surface-2);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .nav-link:hover {
     color: var(--text-primary);
-    background-color: var(--bg-surface);
+  }
+  .nav-link:not([aria-current='page']):hover {
+    background-color: rgba(255, 255, 255, 0.03);
   }
 }
 
@@ -377,12 +420,98 @@ p {
   white-space: nowrap;
 }
 
+.status-dot-wrap {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
 .status-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
   background-color: var(--text-muted);
+}
+
+.status-sonar-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--status-live);
+  pointer-events: none;
+  animation: blip-sonar-pulse 900ms var(--ease-out) forwards;
+}
+
+@keyframes blip-sonar-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.78;
+  }
+  to {
+    transform: scale(2.9);
+    opacity: 0;
+  }
+}
+
+.rolling-num {
+  transition: color 320ms var(--ease-out);
+}
+
+.rolling-flash {
+  color: var(--accent);
+}
+
+@keyframes hourly-bar-rise-kf {
+  from {
+    transform: scaleY(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.hourly-bar-rise {
+  animation: hourly-bar-rise-kf 440ms var(--ease-out) both;
+}
+
+@keyframes svg-stroke-draw {
+  from {
+    stroke-dashoffset: var(--stroke-len, 600);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.svg-draw-line {
+  stroke-dasharray: var(--stroke-len, 600);
+  stroke-dashoffset: 0;
+  animation: svg-stroke-draw 680ms var(--ease-out) both;
+}
+
+@keyframes live-tip-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.svg-live-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: live-tip-pulse 2s var(--ease-out) infinite;
 }
 
 .status-pill[data-tone='live'] {
@@ -560,7 +689,7 @@ p {
   }
 }
 
-/* Sheet / Drawer (side panel on desktop, bottom sheet on mobile) */
+/* Sheet / Drawer (side panel on desktop, bottom sheet on mobile) with enter + exit motion */
 .sheet-panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
@@ -568,16 +697,23 @@ p {
   box-shadow: var(--shadow-panel);
   color: var(--text-primary);
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate3d(0, 0, 0) scale(1);
   transition:
     transform var(--dur-drawer) var(--ease-drawer),
     opacity var(--dur-fast) var(--ease-out);
 }
 
+.sheet-panel[data-state='entering'],
+.sheet-panel[data-state='exiting'] {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0) scale(0.975);
+  pointer-events: none;
+}
+
 @starting-style {
   .sheet-panel {
     opacity: 0;
-    transform: translateY(10px) scale(0.97);
+    transform: translate3d(0, 10px, 0) scale(0.975);
   }
 }
 
@@ -604,9 +740,21 @@ p {
   .btn,
   .segmented-thumb,
   .cold-start-fill,
-  .sheet-panel {
+  .sheet-panel,
+  .nav-active-pill,
+  .rolling-num,
+  .brand-blip .blip-sweep-arm,
+  .status-sonar-ring,
+  .hourly-bar-rise,
+  .svg-draw-line,
+  .svg-live-pulse {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .brand-blip .blip-sweep-arm {
+    animation: none !important;
   }
 
   .btn:active:not(:disabled) {

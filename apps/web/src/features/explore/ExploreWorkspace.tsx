@@ -1,14 +1,16 @@
 'use client';
 
 import {
+  AIRPORTS,
   HeatmapResponseSchema,
   TrailResponseSchema,
   type Aircraft,
+  type AirportDefinition,
   type ReplayFrame,
   type TrailPoint,
 } from '@blip/shared';
 import dynamic from 'next/dynamic';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { ColdStartBanner } from '@/components/ui/ColdStartBanner';
@@ -28,17 +30,24 @@ import {
   type ExploreFilters,
   type FlightPhaseFilter,
 } from '@/features/aircraft/url-state';
+import { AirportQuickCard } from '@/features/explore/AirportQuickCard';
 import {
   acquireLiveConnection,
   liveInterpolator,
   useLiveStore,
 } from '@/features/live/live-store';
 import { InterpolatorEngine } from '@/features/map/interpolator';
-import type { CameraTarget } from '@/features/map/FlightMap';
+import type { CameraTarget, SelectedRouteOverlay } from '@/features/map/FlightMap';
 import { ReplayBar } from '@/features/replay/ReplayBar';
 import { getHubHttpUrl } from '@/lib/env';
 import { ALTITUDE_BANDS, formatAgeSeconds, type AltitudeBand } from '@/lib/format';
+import { usePresence } from '@/lib/use-presence';
 import '@/styles/explore.css';
+
+const CommandPalette = dynamic(
+  () => import('@/features/explore/CommandPalette').then((m) => m.CommandPalette),
+  { ssr: false },
+);
 
 const FlightMap = dynamic(
   () => import('@/features/map/FlightMap').then((m) => m.FlightMap),
@@ -72,18 +81,21 @@ const CATEGORIES = [
 ];
 
 export function ExploreWorkspace() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialState = useMemo(() => parseExploreUrlState(searchParams), [searchParams]);
 
   const [filters, setFilters] = useState<ExploreFilters>(initialState.filters);
   const [selectedHex, setSelectedHex] = useState<string | null>(initialState.selectedHex);
+  const [selectedRoute, setSelectedRoute] = useState<SelectedRouteOverlay | null>(null);
+  const [selectedAirportIata, setSelectedAirportIata] = useState<string | null>(null);
+  const [pulseHex, setPulseHex] = useState<string | null>(null);
   const [followHex, setFollowHex] = useState<string | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(initialState.showHeatmap);
   const [enable3D, setEnable3D] = useState(initialState.enable3D);
   const [showReplay, setShowReplay] = useState(initialState.showReplay);
   const [showList, setShowList] = useState(initialState.showList);
   const [showFiltersDrawer, setShowFiltersDrawer] = useState(false);
+  const [showCmdPalette, setShowCmdPalette] = useState(false);
 
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
   const viewRef = useRef<{ lat: number | null; lon: number | null; zoom: number | null }>({
@@ -111,10 +123,38 @@ export function ExploreWorkspace() {
   const lastSuccessAt = useLiveStore((s) => s.lastSuccessAt);
   const aircraftCount = useLiveStore((s) => s.aircraftCount);
   const emergencyCount = useLiveStore((s) => s.emergencyCount);
+  const airportSummaries = useLiveStore((s) => s.airports);
   const records = useLiveStore((s) => s.records);
   const aircraftRevision = useLiveStore((s) => s.aircraftRevision);
 
   useEffect(() => acquireLiveConnection(), []);
+
+  // Global ⌘K / Ctrl+K / `/` shortcut to open Command Palette on /explore
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCmdPalette((v) => !v);
+        return;
+      }
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const target = e.target as HTMLElement | null;
+        if (
+          target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        e.preventDefault();
+        setShowCmdPalette(true);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   // Sync URL query params cleanly (URL is the shareable source of truth)
   const syncUrl = useCallback(
@@ -227,14 +267,52 @@ export function ExploreWorkspace() {
     return liveInterpolator.getAircraft(selectedHex) ?? null;
   }, [selectedHex, aircraftRevision]);
 
+  const selectedAirport = useMemo(
+    () =>
+      selectedAirportIata
+        ? AIRPORTS.find((a) => a.iata === selectedAirportIata || a.icao === selectedAirportIata) ??
+          null
+        : null,
+    [selectedAirportIata],
+  );
+
+  // Preserve last content during exit animation so sheets fade out smoothly
+  const lastAircraftRef = useRef<Aircraft | null>(null);
+  if (selectedAircraft) lastAircraftRef.current = selectedAircraft;
+  const lastAirportRef = useRef<AirportDefinition | null>(null);
+  if (selectedAirport) lastAirportRef.current = selectedAirport;
+
+  const filtersPresence = usePresence(showFiltersDrawer);
+  const listPresence = usePresence(showList);
+  const cardPresence = usePresence(Boolean(selectedAircraft));
+  const airportPresence = usePresence(Boolean(selectedAirport && !selectedAircraft));
+  const replayPresence = usePresence(showReplay);
+  const cmdPresence = usePresence(showCmdPalette, 180);
+
   const activeFilterCount = countActiveFilters(filters);
 
   const handleJumpToAircraft = useCallback((hex: string) => {
+    setSelectedAirportIata(null);
     setSelectedHex(hex);
     const ac = liveInterpolator.getAircraft(hex);
     if (ac) {
       setCameraTarget({ lon: ac.lon, lat: ac.lat, zoom: 7.2 });
     }
+  }, []);
+
+  const handleSelectAirportDot = useCallback((iata: string) => {
+    setSelectedHex(null);
+    setFollowHex(null);
+    setSelectedRoute(null);
+    setSelectedAirportIata(iata);
+  }, []);
+
+  const handleZoomToAirport = useCallback((ap: AirportDefinition) => {
+    setSelectedHex(null);
+    setFollowHex(null);
+    setSelectedRoute(null);
+    setSelectedAirportIata(ap.iata);
+    setCameraTarget({ lon: ap.lon, lat: ap.lat, zoom: 8.1 });
   }, []);
 
   const handleApplyReplayFrame = useCallback((frame: ReplayFrame) => {
@@ -261,7 +339,7 @@ export function ExploreWorkspace() {
         {/* Primary instrument toolbar */}
         <div className="explore-toolbar">
           <div className="explore-toolbar-group" style={{ flex: '1 1 320px' }}>
-            <div className="explore-search-wrap" style={{ flex: '0 1 220px' }}>
+            <div className="explore-search-wrap" style={{ flex: '0 1 240px' }}>
               <Icon name="search" size={16} className="explore-search-icon" />
               <label htmlFor="blip-search-flight" className="sr-only">
                 Search by callsign, registration, or airline
@@ -269,11 +347,20 @@ export function ExploreWorkspace() {
               <input
                 id="blip-search-flight"
                 type="search"
-                className="explore-input"
+                className="explore-input explore-input-with-kbd"
                 placeholder="Callsign, reg, airline..."
                 value={filters.query}
                 onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value }))}
               />
+              <button
+                type="button"
+                className="kbd-trigger"
+                aria-label="Open quick command palette ⌘K"
+                title="Quick search (⌘K or /)"
+                onClick={() => setShowCmdPalette(true)}
+              >
+                ⌘K
+              </button>
             </div>
 
             <SegmentedControl<FlightPhaseFilter>
@@ -371,6 +458,8 @@ export function ExploreWorkspace() {
               <button
                 type="button"
                 className="record-chip"
+                onMouseEnter={() => setPulseHex(records.highest?.hex ?? null)}
+                onMouseLeave={() => setPulseHex(null)}
                 onClick={() => {
                   if (records.highest) handleJumpToAircraft(records.highest.hex);
                 }}
@@ -387,6 +476,8 @@ export function ExploreWorkspace() {
               <button
                 type="button"
                 className="record-chip"
+                onMouseEnter={() => setPulseHex(records.fastest?.hex ?? null)}
+                onMouseLeave={() => setPulseHex(null)}
                 onClick={() => {
                   if (records.fastest) handleJumpToAircraft(records.fastest.hex);
                 }}
@@ -403,6 +494,8 @@ export function ExploreWorkspace() {
               <button
                 type="button"
                 className="record-chip"
+                onMouseEnter={() => setPulseHex(records.slowestDescent?.hex ?? null)}
+                onMouseLeave={() => setPulseHex(null)}
                 onClick={() => {
                   if (records.slowestDescent) handleJumpToAircraft(records.slowestDescent.hex);
                 }}
@@ -419,6 +512,8 @@ export function ExploreWorkspace() {
               <button
                 type="button"
                 className="record-chip"
+                onMouseEnter={() => setPulseHex(records.longestTracked?.hex ?? null)}
+                onMouseLeave={() => setPulseHex(null)}
                 onClick={() => {
                   if (records.longestTracked) handleJumpToAircraft(records.longestTracked.hex);
                 }}
@@ -458,7 +553,10 @@ export function ExploreWorkspace() {
             cameraTarget={cameraTarget}
             filterPredicate={filterPredicate}
             selectedHex={selectedHex}
+            selectedRoute={selectedRoute}
             followHex={followHex}
+            pulseHex={pulseHex}
+            highlightAirportCode={selectedAirportIata}
             trailPoints={trailPoints}
             showHeatmap={showHeatmap}
             heatmapCells={heatmapCells}
@@ -468,10 +566,14 @@ export function ExploreWorkspace() {
             activeAltBand={filters.alt}
             onSelectAltBand={(alt: AltitudeBand) => setFilters((f) => ({ ...f, alt }))}
             onSelectAircraft={(hex) => {
+              setSelectedAirportIata(null);
               setSelectedHex(hex);
-              if (!hex) setFollowHex(null);
+              if (!hex) {
+                setFollowHex(null);
+                setSelectedRoute(null);
+              }
             }}
-            onSelectAirport={(iata) => router.push(`/airport/${iata}`)}
+            onSelectAirport={handleSelectAirportDot}
             onMoveEnd={(v) => {
               viewRef.current = v;
               syncUrl();
@@ -527,12 +629,13 @@ export function ExploreWorkspace() {
           </div>
 
           {/* Filters drawer */}
-          {showFiltersDrawer ? (
+          {filtersPresence.shouldRender ? (
             <Sheet
               title="Filter airspace"
               subtitle="State syncs to the page URL for sharing"
               onClose={() => setShowFiltersDrawer(false)}
               className="explore-filter-drawer"
+              presenceState={filtersPresence.state}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div>
@@ -616,11 +719,12 @@ export function ExploreWorkspace() {
           ) : null}
 
           {/* Accessible aircraft list */}
-          {showList ? (
+          {listPresence.shouldRender ? (
             <AircraftListView
               aircraft={filteredAircraft}
               selectedHex={selectedHex}
               hasActiveFilters={activeFilterCount > 0}
+              presenceState={listPresence.state}
               onResetFilters={handleResetFilters}
               onSelectAircraft={(hex) => handleJumpToAircraft(hex)}
               onClose={() => setShowList(false)}
@@ -628,30 +732,61 @@ export function ExploreWorkspace() {
           ) : null}
 
           {/* Selected aircraft detail card / mobile bottom sheet */}
-          {selectedAircraft ? (
+          {cardPresence.shouldRender && (selectedAircraft ?? lastAircraftRef.current) ? (
             <AircraftCard
-              aircraft={selectedAircraft}
+              aircraft={(selectedAircraft ?? lastAircraftRef.current) as Aircraft}
               fallbackOnly={fallbackOnly}
-              trailPointCount={trailPoints.length}
-              isFollowing={followHex === selectedAircraft.hex}
-              onToggleFollow={() =>
-                setFollowHex((prev) =>
-                  prev === selectedAircraft.hex ? null : selectedAircraft.hex,
-                )
-              }
+              trailPoints={trailPoints}
+              isFollowing={followHex === (selectedAircraft ?? lastAircraftRef.current)?.hex}
+              presenceState={cardPresence.state}
+              onRouteResolved={setSelectedRoute}
+              onToggleFollow={() => {
+                const hex = (selectedAircraft ?? lastAircraftRef.current)?.hex;
+                if (!hex) return;
+                setFollowHex((prev) => (prev === hex ? null : hex));
+              }}
               onClose={() => {
                 setSelectedHex(null);
                 setFollowHex(null);
+                setSelectedRoute(null);
               }}
             />
           ) : null}
 
+          {/* Clicked airport quick-card popover */}
+          {airportPresence.shouldRender && (selectedAirport ?? lastAirportRef.current) ? (
+            <AirportQuickCard
+              airport={(selectedAirport ?? lastAirportRef.current) as AirportDefinition}
+              summary={
+                airportSummaries.find(
+                  (s) => s.icao === (selectedAirport ?? lastAirportRef.current)?.icao,
+                ) ?? null
+              }
+              fallbackOnly={fallbackOnly}
+              presenceState={airportPresence.state}
+              onZoomToHub={handleZoomToAirport}
+              onClose={() => setSelectedAirportIata(null)}
+            />
+          ) : null}
+
           {/* 30-minute Replay Scrubber */}
-          {showReplay ? (
+          {replayPresence.shouldRender ? (
             <ReplayBar
               fallbackOnly={fallbackOnly}
+              presenceState={replayPresence.state}
               onApplyFrame={handleApplyReplayFrame}
               onExitReplay={() => setShowReplay(false)}
+            />
+          ) : null}
+
+          {/* Lazy-loaded ⌘K Command Palette */}
+          {cmdPresence.shouldRender ? (
+            <CommandPalette
+              presenceState={cmdPresence.state}
+              aircraft={allAircraft}
+              onSelectAircraft={(ac) => handleJumpToAircraft(ac.hex)}
+              onSelectAirport={handleZoomToAirport}
+              onClose={() => setShowCmdPalette(false)}
             />
           ) : null}
         </div>

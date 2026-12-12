@@ -13,6 +13,8 @@ interface StatusPillProps {
   readonly degraded?: boolean;
   readonly demoMode?: boolean;
   readonly detail?: string;
+  /** Monotonic tick incremented on each real incoming WS delta/snapshot to emit a sonar ring. */
+  readonly pulseKey?: number;
 }
 
 export function StatusPill({
@@ -21,6 +23,7 @@ export function StatusPill({
   degraded,
   demoMode,
   detail,
+  pulseKey = 0,
 }: StatusPillProps) {
   let tone: 'live' | 'warn' | 'error' | 'idle' = 'idle';
   let label = 'Connecting';
@@ -49,7 +52,12 @@ export function StatusPill({
 
   return (
     <span className="status-pill" data-tone={tone} role="status" aria-label={label} title={label}>
-      <span className="status-dot" aria-hidden="true" />
+      <span className="status-dot-wrap" aria-hidden="true">
+        <span className="status-dot" />
+        {tone === 'live' && pulseKey > 0 ? (
+          <span key={pulseKey} className="status-sonar-ring" />
+        ) : null}
+      </span>
       <span className="status-label">{label}</span>
       {detail ? <span className="status-detail mono">{detail}</span> : null}
     </span>

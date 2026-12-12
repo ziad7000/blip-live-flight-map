@@ -1,3 +1,5 @@
+import type { MetricHistoryPoint } from '@blip/shared';
+
 interface TimedBytes {
   readonly ts: number;
   readonly bytes: number;
@@ -12,6 +14,8 @@ export class HubMetricsCollector {
   private readonly latenciesMs: number[] = [];
   private readonly maxLatencySamples = 500;
   private readonly bytesHistory: TimedBytes[] = [];
+  private readonly snapshotHistory: MetricHistoryPoint[] = [];
+  private readonly maxHistoryPoints = 30;
   private peakClients = 0;
   private slowClientsDisconnected = 0;
 
@@ -68,6 +72,17 @@ export class HubMetricsCollector {
     const p50 = sorted[Math.min(sorted.length - 1, Math.floor(0.5 * sorted.length))] ?? 0;
     const p95 = sorted[Math.min(sorted.length - 1, Math.floor(0.95 * sorted.length))] ?? 0;
     return { p50, p95 };
+  }
+
+  recordSnapshotPoint(point: MetricHistoryPoint): void {
+    this.snapshotHistory.push(point);
+    if (this.snapshotHistory.length > this.maxHistoryPoints) {
+      this.snapshotHistory.shift();
+    }
+  }
+
+  getHistory(): MetricHistoryPoint[] {
+    return [...this.snapshotHistory];
   }
 
   getMemoryMb(): { rss: number; heapUsed: number } {

@@ -12,6 +12,7 @@ interface AircraftListViewProps {
   readonly aircraft: readonly Aircraft[];
   readonly selectedHex: string | null;
   readonly hasActiveFilters: boolean;
+  readonly presenceState?: 'entering' | 'open' | 'exiting';
   readonly onResetFilters: () => void;
   readonly onSelectAircraft: (hex: string) => void;
   readonly onClose: () => void;
@@ -25,6 +26,7 @@ export function AircraftListView({
   aircraft,
   selectedHex,
   hasActiveFilters,
+  presenceState = 'open',
   onResetFilters,
   onSelectAircraft,
   onClose,
@@ -51,6 +53,7 @@ export function AircraftListView({
       subtitle="Keyboard-accessible flight list"
       onClose={onClose}
       className="explore-list-sheet"
+      presenceState={presenceState}
     >
       <div
         style={{

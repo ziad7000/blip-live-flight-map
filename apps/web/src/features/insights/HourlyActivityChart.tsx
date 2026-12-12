@@ -164,23 +164,35 @@ export function HourlyActivityChart({ buckets, airportIata }: HourlyActivityChar
               ) : null}
 
               <rect
+                key={`arr-${airportIata}-${b.hourIso}`}
                 x={x0 + centerOffset}
                 y={padT + plotH - arrH}
                 width={barW}
                 height={Math.max(b.arrivals > 0 ? 2 : 0, arrH)}
                 rx="1.5"
                 fill="#e5993e"
+                className="hourly-bar-rise"
+                style={{
+                  transformOrigin: `${x0 + centerOffset + barW / 2}px ${padT + plotH}px`,
+                  animationDelay: `${i * 20}ms`,
+                }}
               >
                 <title>{`${hourLabel}:00 UTC: ${b.arrivals} observed arrivals`}</title>
               </rect>
 
               <rect
+                key={`dep-${airportIata}-${b.hourIso}`}
                 x={x0 + centerOffset + barW + 2}
                 y={padT + plotH - depH}
                 width={barW}
                 height={Math.max(b.departures > 0 ? 2 : 0, depH)}
                 rx="1.5"
                 fill="#5ec2b7"
+                className="hourly-bar-rise"
+                style={{
+                  transformOrigin: `${x0 + centerOffset + barW + 2 + barW / 2}px ${padT + plotH}px`,
+                  animationDelay: `${i * 20 + 10}ms`,
+                }}
               >
                 <title>{`${hourLabel}:00 UTC: ${b.departures} observed departures`}</title>
               </rect>

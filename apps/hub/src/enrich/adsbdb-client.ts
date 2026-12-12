@@ -237,6 +237,14 @@ export class AdsbdbEnrichmentClient {
         destIcao: fr.destination?.icao_code ?? null,
         destName: fr.destination?.name ?? null,
         destCity: fr.destination?.municipality ?? null,
+        destLat:
+          typeof fr.destination?.latitude === 'number' && Number.isFinite(fr.destination.latitude)
+            ? fr.destination.latitude
+            : null,
+        destLon:
+          typeof fr.destination?.longitude === 'number' && Number.isFinite(fr.destination.longitude)
+            ? fr.destination.longitude
+            : null,
         airlineName: fr.airline?.name ?? null,
         fetchedAt: this.nowFn(),
       };

@@ -155,6 +155,7 @@ describe('DemoFixturePoller & Fastify HTTP endpoints', () => {
       const metrics = MetricsResponseSchema.parse(metricsRes.json());
       expect(metrics.aircraftTracked).toBeGreaterThan(100);
       expect(metrics.wireEfficiency.reductionPct).toBeGreaterThan(0);
+      expect(metrics.history?.length).toBeGreaterThanOrEqual(2);
     } finally {
       await hub.shutdown();
     }

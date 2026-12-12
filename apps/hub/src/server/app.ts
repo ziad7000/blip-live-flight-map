@@ -151,6 +151,8 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
               now,
               route.originLat ?? null,
               route.originLon ?? null,
+              route.destLat ?? null,
+              route.destLon ?? null,
             );
             if (patch) patches.push(patch);
           }
@@ -281,6 +283,17 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       if (delta) {
         wsServer.broadcastDelta(delta.payload, delta.serialized);
       }
+
+      const latPct = metrics.getBroadcastLatencyPercentiles();
+      const wireNow = deltaEngine.getWireStats();
+      metrics.recordSnapshotPoint({
+        ts: outcome.ts,
+        p50Ms: latPct.p50,
+        p95Ms: latPct.p95,
+        reductionPct: wireNow.reductionPct,
+        aircraftTracked: store.size(),
+        connectedClients: wsServer.getClientCount(),
+      });
 
       if (outcome.ts - lastStatsBroadcastMs >= 10_000) {
         lastStatsBroadcastMs = outcome.ts;
@@ -456,6 +469,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       },
       enrichment: enrichment.getMetrics(),
       memoryMb: metrics.getMemoryMb(),
+      history: metrics.getHistory(),
     };
     return body;
   });
