@@ -214,12 +214,18 @@ test.describe('Blip end-to-end flows and accessibility', () => {
       { timeout: 4000 },
     );
     await expect(page.locator('.map-caption-chip')).toContainText(/24-hour observed ADS-B corridor density/i);
-    await page.waitForTimeout(1300);
 
-    const corridorsFps = await page.evaluate(
-      () => (window as unknown as { __BLIP_FPS__?: { fps: number } }).__BLIP_FPS__?.fps ?? 0,
-    );
-    expect(corridorsFps).toBeGreaterThan(10);
+    // Let the 1150ms MapLibre flyTo() settle and verify the post-transition FPS window stays smooth
+    // (even on GPU-less software-WebGL CI runners where mid-flyTo rasterization is CPU-bound).
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(
+            () => (window as unknown as { __BLIP_FPS__?: { fps: number } }).__BLIP_FPS__?.fps ?? 0,
+          ),
+        { timeout: 6000, intervals: [300] },
+      )
+      .toBeGreaterThan(15);
 
     // Scroll to Architecture chapter, then once more to reach SiteFooter cleanly
     await page.waitForTimeout(1150);
