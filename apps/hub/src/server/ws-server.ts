@@ -32,6 +32,7 @@ export interface HubWsServerOptions {
   readonly logger: FastifyBaseLogger;
   readonly metrics: HubMetricsCollector;
   readonly getSnapshot: () => { serialized: string; bytes: number; patches: AircraftPatch[] };
+  readonly getAircraftCoord: (hex: string) => { lat: number; lon: number } | undefined;
   readonly getStatus: () => WsStatusPayload;
   readonly getStats: () => LiveStatsPayload;
   readonly onFirstClientConnected?: () => void;
@@ -90,6 +91,7 @@ export class HubWsServer {
   private readonly logger: FastifyBaseLogger;
   private readonly metrics: HubMetricsCollector;
   private readonly getSnapshot: HubWsServerOptions['getSnapshot'];
+  private readonly getAircraftCoord: HubWsServerOptions['getAircraftCoord'];
   private readonly getStatus: HubWsServerOptions['getStatus'];
   private readonly getStats: HubWsServerOptions['getStats'];
   private readonly onFirstClientConnected?: () => void;
@@ -104,6 +106,7 @@ export class HubWsServer {
     this.logger = options.logger;
     this.metrics = options.metrics;
     this.getSnapshot = options.getSnapshot;
+    this.getAircraftCoord = options.getAircraftCoord;
     this.getStatus = options.getStatus;
     this.getStats = options.getStats;
     this.onFirstClientConnected = options.onFirstClientConnected;
@@ -305,7 +308,12 @@ export class HubWsServer {
       }
 
       const vp = meta.viewport;
-      const filteredUpserts = delta.u.filter((p) => insideViewportWithMargin(p.la, p.lo, vp));
+      const filteredUpserts = delta.u.filter((p) => {
+        const coord = this.getAircraftCoord(p.h);
+        const lat = p.la ?? coord?.lat;
+        const lon = p.lo ?? coord?.lon;
+        return insideViewportWithMargin(lat, lon, vp);
+      });
       if (filteredUpserts.length === 0 && delta.r.length === 0) continue;
       const custom = JSON.stringify({
         t: 'd',

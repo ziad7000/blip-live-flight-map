@@ -159,6 +159,10 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       const snap = deltaEngine.buildSnapshot(patches, activeSource, degraded, config.demoMode);
       return { serialized: snap.serialized, bytes: snap.bytes, patches };
     },
+    getAircraftCoord: (hex: string) => {
+      const entry = store.get(hex);
+      return entry ? { lat: entry.aircraft.lat, lon: entry.aircraft.lon } : undefined;
+    },
     getStatus: buildStatusPayload,
     getStats: buildStatsPayload,
     onFirstClientConnected: () => {
