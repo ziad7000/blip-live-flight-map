@@ -31,17 +31,17 @@
 
 ## Screenshots
 
-| Editorial Overview & Sticky Radar (`/`) | Live Explorer with Route Enrichment & Trail (`/explore`) |
+| Editorial Overview & Sticky Radar (`/`) | Live Explorer with Route Progress, Altitude Sparkline & Flowing Arc (`/explore`) |
 | --- | --- |
-| ![Editorial front page showing live Eastern Med, Egypt, and Gulf traffic with rolling counters](docs/screenshots/front-page.png) | ![Explorer showing live flight detail card, fading trail, and dark obsidian controls](docs/screenshots/explorer.png) |
+| ![Editorial front page showing 233 live Eastern Med, Egypt, and Gulf aircraft with chapter progress rail and live airline bars](docs/screenshots/front-page.png) | ![Explorer showing live flight inspector with route progress bar, self-drawing SVG altitude profile, sonar ping, and flowing amber arc to IST](docs/screenshots/explorer.png) |
 
-| Lazy-Loaded 3D Altitude Perspective (`/explore?mode3d=1`) | Airport Terminal Activity & Hourly Chart (`/airport/IST`) |
+| Lazy-Loaded 3D Altitude Curtains & ATC Rings (`/explore?mode3d=1`) | Airport Radar Scope, ATC Range Rings & Hourly Chart (`/airport/IST`) |
 | --- | --- |
-| ![3D pitched airspace view over Istanbul with vertical altitude stems and approach queue](docs/screenshots/explorer-3d.png) | ![Istanbul Airport page showing live detected arrival, custom SVG hourly chart, and approaching flights](docs/screenshots/airport-ist.png) |
+| ![3D pitched airspace view over Istanbul with vertical altitude stems, translucent 3D altitude curtain, runway axes, and radar sweep](docs/screenshots/explorer-3d.png) | ![Istanbul Airport page showing ATC 10 NM and 25 NM range rings, runway axes, rotating sweep, and custom SVG hourly chart](docs/screenshots/airport-ist.png) |
 
-| 30-Minute Traffic Replay Scrubber (`/explore?replay=1`) | Live Hub Telemetry (`/status`) |
+| 30-Minute Replay Scrubber & `⌘K` Quick Search (`/explore?replay=1`) | Engineering Control Room: 30-Sample Sparklines & Live WS Frame Inspector (`/status`) |
 | --- | --- |
-| ![30-minute in-memory ring buffer replay scrubber over live recorded traffic](docs/screenshots/replay.png) | ![Hub status page showing active ADS-B source, circuit breakers, latency, and delta wire compression](docs/screenshots/status.png) |
+| ![30-minute in-memory ring buffer replay scrubber over 223 live aircraft with ⌘K command palette search trigger](docs/screenshots/replay.png) | ![Hub status page showing 30-sample rolling SVG sparklines and live streaming compact WebSocket JSON delta frames](docs/screenshots/status.png) |
 
 <details>
 <summary>Mobile responsive view (375px)</summary>
@@ -60,13 +60,14 @@
 - **Multi-Source Resilience & Rate-Limit Discipline:** Per-source token-bucket rate limiter (honoring `Retry-After`), jittered exponential-backoff circuit breakers, ordered failover (`adsb.fi` → `adsb.lol` → `airplanes.live` → `OpenSky`), and typed bad-data discard metrics (`seenPosSec > 30s`, missing coordinates, impossible altitudes/speeds).
 - **Hardened WebSocket Edge:** Strict `Origin` allow-list, global `MAX_CLIENTS`, per-IP connection and upgrade rate limits, `4 KB` payload cap, optional viewport filtering, heartbeat dead-socket eviction, and **slow-client backpressure protection** (`ws.bufferedAmount > 256 KB` disconnects stalled consumers cleanly with close code `1008` without impacting healthy peers).
 - **In-Process Geospatial Insights + Lightweight Redis:** Hysteresis-based arrival/departure detector (filters go-arounds, touch-and-goes, and cruise dropouts while catching low-altitude runway horizon drop-offs), approaching-now ETA estimator, `0.1°` 24-hour corridor density grid (deduplicated per aircraft per minute), 48h hourly Redis aggregates with tracking-coverage fraction, and graceful in-memory fallback when Redis is unavailable.
-- **Polite Transient Route Enrichment:** Background FIFO queue to `adsbdb.com` (`≤ 1.6 req/s`) with a transient in-memory LRU cache (`6h` positive / `1h` negative TTL) — never persisted permanently or bulk-exported.
-- **30-Minute Replay & Live Status Badge:** In-memory 180-frame ring buffer (`GET /api/replay`), on-demand per-aircraft trails (`GET /api/aircraft/:hex/trail`), and an embeddable shields-style SVG badge (`GET /api/badge.svg`).
+- **Polite Transient Route Enrichment:** Background FIFO queue to `adsbdb.com` (`≤ 1.6 req/s`) forwarding real origin & destination IATA codes plus airport coordinates (`originLat`/`originLon`/`destLat`/`destLon`) through a transient in-memory LRU cache (`6h` positive / `1h` negative TTL) — never persisted permanently or bulk-exported.
+- **30-Minute Replay, Rolling Telemetry History & Live Badge:** In-memory 180-frame ring buffer (`GET /api/replay`), on-demand per-aircraft trails (`GET /api/aircraft/:hex/trail`), 30-sample rolling telemetry history in `GET /api/metrics` for `/status` sparklines, and an embeddable shields-style SVG badge (`GET /api/badge.svg`).
 
 ### Frontend (`apps/web`)
-- **60 fps Zero-React-Render Interpolation Engine:** One `requestAnimationFrame` loop advances aircraft via spherical great-circle dead reckoning + vertical rate, smoothly cubic-blends new fixes over `450 ms` (wrapping headings across `355° → 005°`), caps extrapolation at `18 s` (marking stale tracks), and updates deck.gl directly outside React state.
-- **Editorial Scroll-Driven Overview (`/`):** Sticky living night-chart radar (`MapLibre GL` + keyless `OpenFreeMap` vector tiles) that flies between `IST`, `ATH`, `DXB`, and `CAI` and fades in the 24h corridor heatmap as you scroll.
-- **Accessible Full-Screen Explorer (`/explore`):** URL-synced shareable filters (altitude band, airline, emitter category, airborne/ground, free-text search), fading altitude-tinted trails, **"Follow flight"** camera lock, lazy-loaded **3D altitude view** with vertical drop-lines, display-only emergency squawk (`7500`/`7600`/`7700`) highlights, live session records strip, and a keyboard-accessible live flight list with full parity to the WebGL canvas.
+- **Living 60 fps Zero-React-Render Radar Canvas:** One `requestAnimationFrame` loop drives spherical great-circle dead reckoning + `450 ms` cubic fix blending (`18 s` staleness cap), 4 emitter-category aircraft silhouettes (`heavy`, `narrowbody`, `light`, `rotorcraft`), smooth `350 ms` entry fade-ins, expanding amber sonar pings on selected flights, pulsing crimson emergency beacons (`7500`/`7600`/`7700`), new-arrival ripples, concentric `10 NM`/`25 NM` ATC range rings with real runway axes and a rotating radar sweep sector around highlighted hubs, flowing `Origin → Aircraft → Destination` great-circle arcs, and a GPU-native MapLibre GL corridor heatmap — all updated outside React state.
+- **Editorial Scroll-Driven Overview (`/`):** Opens with a 3-second intro sweep animating 20 real aircraft along great-circle arcs from their origin airports to live dead-reckoned positions, paired with weighted tactile chapter scroll snapping (`85 px` wheel resistance + `920 ms` cubic `rAF` glide + real-time chapter progress rail), live Left↔Right map highlighting on airline/record hover, and rolling counters with amber update flashes.
+- **Accessible Cockpit Explorer (`/explore`) & Lazy 3D Altitude Curtains:** URL-synced shareable filters, lazy-loaded glass-obsidian **`⌘K` Command Palette** searching live flights and all 13 airports, clickable airport quick-cards, rich flight inspector with live great-circle route progress bar + ETA and self-drawing SVG altitude profile sparkline, **"Follow flight"** camera lock, lazy-loaded **3D altitude view** with animated growing vertical stems and translucent 3D altitude curtains, keyboard-driven 30-minute replay (`Space`, `←`/`→`), and a full-parity accessible flight table.
+- **Live Engineering Control Room (`/status`):** Three zero-library rolling 30-sample SVG sparklines (broadcast latency `p50`/`p95`, delta wire savings, live tracked aircraft) with pulsing live head dots, plus a collapsible **Live WebSocket Delta Frame Inspector** streaming real compact JSON deltas off `wss://` with exact `seq`, patch counts, and byte savings.
 
 ---
 
@@ -173,12 +174,12 @@ All benchmarks below were measured on an **Apple M1 (8-core CPU, 8 GB RAM, macOS
 | **WebSocket Fan-Out (`k6`)** | **`1,001` concurrent viewers** served from **`39 req/min`** flat upstream polling | [`loadtest/run-benchmark.mjs`](loadtest/run-benchmark.mjs) (`2,444 / 2,444` checks passed, `0.00%` errors, `194` real-fixture aircraft, `5s` poll cycle) |
 | **Broadcast Fan-Out Latency (1,001 clients)** | **`20.55 ms` p50 · `26.10 ms` p95** (`2 ms` p95 WS connect) | Time from upstream ingest to last client socket `send()` completion; peak hub RSS **`143.3 MB`** |
 | **Wire Efficiency (Snapshot vs. Delta)** | **`-66.8%`** under 100% simultaneous aircraft movement (`45.3 KB → 15.1 KB`) · **`-97.5%`** avg live tick (`56.2 KB → 1.4 KB`) | Raw JSON byte reduction measured before `permessage-deflate` compression |
-| **Rendering Frame Rate** | **`60 fps`** desktop (`1280×800`, `178–240` planes) · **`60 fps`** mobile (`375×812`, 4× CPU throttle, `235` planes) | Measured live via `requestAnimationFrame` window (`window.__BLIP_FPS__`) in headless Chromium with WebGL |
+| **Rendering Frame Rate** | **`60 fps`** desktop (`1440×900`, `/` settled, `Corridors` heatmap & `/explore`, `226–232` planes) · **`60 fps`** mobile (`375×812`, 4× CPU throttle, `226` planes, `0 px` overflow) | Measured live on production via `requestAnimationFrame` window (`window.__BLIP_FPS__`) in Chromium with hardware WebGL |
 | **60-Min Coverage Experiment (Milestone 0)** | **`adsb.fi`: `698` unique aircraft** (`155/155` OK, `140 ms` p50) · `adsb.lol`: `672` (`152/155` OK) · `OpenSky`: `860` | Full 60.4-minute empirical study across 5 regional circles; documented in [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) |
 | **Arrival/Departure Detector Spot-Check** | **`17 / 20` (`85.0%`)** exact matches against independent `adsbdb.com` flight plans | `22` live detections across `IST`, `ATH`, `DXB`, `SAW`, `AUH`, `AMM` (`2` had no route entry); failure modes documented in [ADR-007](docs/DECISIONS.md) |
 | **Lighthouse Audit (Production Build, `/`)** | **Performance `97` · Accessibility `100` · Best Practices `96` · SEO `100`** | Desktop preset with live WebGL radar (`FCP 256 ms`, `LCP 256 ms`, `CLS 0.014`) |
-| **First-Load JS Bundle** | **`136 kB`** (`/`) · **`139 kB`** (`/explore`) · **`134 kB`** (`/airport/[icao]`) · **`129 kB`** (`/status`) | MapLibre, deck.gl, SVG charts, and 3D altitude layers are strictly code-split and lazy-loaded |
-| **Automated Test Suite** | **`51` unit & integration tests + `5` Playwright E2E / `axe-core` tests** | Covers geo math, Zod schemas, fixture adapters, failover, WS backpressure, detector replay harness, interpolation, and WCAG AA accessibility |
+| **First-Load JS Bundle** | **`140 kB`** (`/`) · **`146 kB`** (`/explore`) · **`136 kB`** (`/airport/[icao]`) · **`136 kB`** (`/status`) | MapLibre, deck.gl, 3D altitude curtains, and the `⌘K` Command Palette are strictly code-split and lazy-loaded |
+| **Automated Test Suite** | **`57` unit & integration tests + `6` Playwright E2E / `axe-core` tests** | Covers geo math, radar geometry, Zod schemas, fixture adapters, failover, WS backpressure, detector replay harness, interpolation, `⌘K` palette, `/status` sparklines, and WCAG AA accessibility (`0` critical/serious violations) |
 
 ---
 
@@ -203,7 +204,7 @@ All benchmarks below were measured on an **Apple M1 (8-core CPU, 8 GB RAM, macOS
 ## Running Tests, Linters & Load Tests
 
 ```bash
-# Lint, strict TypeScript check, all 51 unit & integration tests, and production builds
+# Lint, strict TypeScript check, all 57 unit & integration tests, and production builds
 pnpm build
 pnpm lint
 pnpm typecheck
