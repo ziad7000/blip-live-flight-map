@@ -39,3 +39,13 @@ This document captures non-obvious engineering trade-offs made while building **
 - **Trade-offs:**
   - *Pros:* Zero schema drift between hub and Vercel fallback; strict fixture-backed contract tests cover every source; polite pacing protects free community APIs.
   - *Cons:* Rejecting `seenPosSec > 30s` drops older OpenSky states during last-resort fallback, intentionally trading raw count for position freshness and accurate interpolation.
+
+---
+
+## ADR-004: Compact JSON Delta Protocol + `permessage-deflate` & In-Memory Live State
+
+- **Context:** Broadcasting full JSON snapshots of 250–350 aircraft every 8 seconds to 1,000+ concurrent WebSocket viewers wastes bandwidth and serialization CPU. At the same time, introducing a bespoke binary wire format adds client/server decoding complexity and makes browser DevTools inspection harder.
+- **Decision:** Keep live aircraft state in a single-process in-memory `Map<string, TrackedAircraft>` (avoiding per-tick Redis round-trips on the hot path), quantize noisy telemetry (`5` decimal places for lat/lon ≈ `1.1 m`, `25 ft` for altitude, `32 fpm` for vertical rate), send only changed short-key fields (`AircraftPatch`) with monotonic `seq` numbers, pre-serialize the delta string once per broadcast tick, and enable WebSocket `permessage-deflate` (`level: 3`, `threshold: 512 B`).
+- **Trade-offs:**
+  - *Pros:* Human-inspectable JSON with strict shared Zod boundary validation; typically `55–75%` smaller than full snapshots even before `permessage-deflate` compression; O(1) JSON serialization cost across 1,000+ viewers; zero live-state DB bottleneck.
+  - *Cons:* Live aircraft state resets on hub restart, mitigated cleanly because the hub rebuilds the entire airspace on its first poll cycle (~6s) while clients fall back to `/api/fallback/snapshot`.
