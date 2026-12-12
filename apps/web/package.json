@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@blip/shared": "workspace:*",
-    "@deck.gl/aggregation-layers": "^9.1.4",
     "@deck.gl/core": "^9.1.4",
     "@deck.gl/layers": "^9.1.4",
     "@deck.gl/mapbox": "^9.1.4",

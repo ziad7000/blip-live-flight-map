@@ -2,40 +2,110 @@
   position: relative;
 }
 
-/* Split sticky layout on desktop: left scrolling editorial narrative, right sticky living radar */
+/* Split sticky layout on desktop: left snap-scrolling editorial narrative, right fixed living radar */
 .editorial-layout {
   display: grid;
   grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
-  min-height: calc(100dvh - var(--header-height));
-  align-items: start;
+  height: calc(100dvh - var(--header-height));
+  overflow: hidden;
+  align-items: stretch;
 }
 
-.editorial-story {
+.editorial-story-column {
   position: relative;
   z-index: 10;
+  height: calc(100dvh - var(--header-height));
   background-color: var(--bg-canvas);
   border-right: 1px solid var(--border-subtle);
 }
 
+.editorial-story {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+  overscroll-behavior-y: contain;
+}
+
 .editorial-map-column {
-  position: sticky;
-  top: var(--header-height);
+  position: relative;
   height: calc(100dvh - var(--header-height));
   width: 100%;
   background-color: #070b10;
 }
 
 .editorial-chapter {
-  padding: clamp(36px, 6vh, 64px) clamp(20px, 3vw, 40px);
+  min-height: calc(100dvh - var(--header-height));
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(24px, 4vh, 44px) 38px clamp(24px, 4vh, 44px) clamp(20px, 3vw, 36px);
   border-bottom: 1px solid var(--border-subtle);
 }
 
 .editorial-hero {
-  min-height: calc(100dvh - var(--header-height));
+  gap: 24px;
+}
+
+.editorial-footer-snap {
+  scroll-snap-align: end;
+}
+
+/* Minimal unobtrusive chapter progress rail pinned inside the left column on desktop */
+.chapter-rail {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 25;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+}
+
+.chapter-rail-btn {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  gap: 24px;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-pill);
+}
+
+.chapter-rail-dot {
+  display: block;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+  transition:
+    height var(--dur-med) var(--ease-out),
+    background-color var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.chapter-rail-btn[aria-current='step'] .chapter-rail-dot {
+  height: 20px;
+  background-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chapter-rail-btn:hover .chapter-rail-dot {
+    background-color: var(--text-secondary);
+  }
+
+  .chapter-rail-btn[aria-current='step']:hover .chapter-rail-dot {
+    background-color: var(--accent-hover);
+  }
 }
 
 .editorial-lead {
@@ -238,10 +308,12 @@
   border-right: 0;
 }
 
-/* Mobile & Tablet responsive behavior */
+/* Mobile & Tablet responsive behavior: normal document scrolling with stacked map */
 @media (max-width: 1024px) {
   .editorial-layout {
     grid-template-columns: 1fr;
+    height: auto;
+    overflow: visible;
   }
 
   .editorial-map-column {
@@ -253,12 +325,29 @@
     border-bottom: 1px solid var(--border-subtle);
   }
 
-  .editorial-story {
+  .editorial-story-column {
+    height: auto;
     border-right: 0;
   }
 
-  .editorial-hero {
+  .editorial-story {
+    height: auto;
+    overflow-y: visible;
+    scroll-snap-type: none;
+  }
+
+  .chapter-rail {
+    display: none;
+  }
+
+  .editorial-chapter {
     min-height: auto;
+    scroll-snap-align: none;
+    scroll-snap-stop: normal;
+    padding: clamp(28px, 5vh, 48px) clamp(16px, 4vw, 32px);
+  }
+
+  .editorial-hero {
     padding-top: 24px;
     padding-bottom: 28px;
     gap: 18px;
@@ -325,5 +414,15 @@
 
   .map-caption-chip {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .editorial-story {
+    scroll-behavior: auto;
+  }
+
+  .chapter-rail-dot {
+    transition-duration: 0.01ms !important;
   }
 }

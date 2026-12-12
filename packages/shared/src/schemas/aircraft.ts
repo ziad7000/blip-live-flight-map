@@ -6,6 +6,8 @@ export const AircraftRouteSchema = z.object({
   originIcao: z.string().nullable(),
   originName: z.string().nullable(),
   originCity: z.string().nullable(),
+  originLat: z.number().min(-90).max(90).nullable().optional(),
+  originLon: z.number().min(-180).max(180).nullable().optional(),
   destIata: z.string().nullable(),
   destIcao: z.string().nullable(),
   destName: z.string().nullable(),
@@ -33,6 +35,8 @@ export const AircraftSchema = z.object({
   registration: z.string().nullable(),
   airline: z.string().nullable(),
   originIata: z.string().nullable(),
+  originLat: z.number().min(-90).max(90).nullable().optional(),
+  originLon: z.number().min(-180).max(180).nullable().optional(),
   destIata: z.string().nullable(),
   seenPosSec: z.number().min(0),
   ts: z.number(),
@@ -61,6 +65,8 @@ export const AircraftPatchSchema = z.object({
   rg: z.string().nullable().optional(),
   al: z.string().nullable().optional(),
   oi: z.string().nullable().optional(),
+  ola: z.number().min(-90).max(90).nullable().optional(),
+  olo: z.number().min(-180).max(180).nullable().optional(),
   di: z.string().nullable().optional(),
   sp: z.number().min(0).optional(),
   ts: z.number().optional(),
@@ -112,6 +118,12 @@ export function encodeAircraftFull(ac: Aircraft): AircraftPatch {
     rg: ac.registration,
     al: ac.airline,
     oi: ac.originIata,
+    ...(ac.originLat !== undefined && ac.originLat !== null
+      ? { ola: Number(ac.originLat.toFixed(2)) }
+      : {}),
+    ...(ac.originLon !== undefined && ac.originLon !== null
+      ? { olo: Number(ac.originLon.toFixed(2)) }
+      : {}),
     di: ac.destIata,
     sp: Number(ac.seenPosSec.toFixed(1)),
     ts: ac.ts,
@@ -141,6 +153,8 @@ export function diffAircraftPatch(prev: Aircraft, next: Aircraft): AircraftPatch
     'rg',
     'al',
     'oi',
+    'ola',
+    'olo',
     'di',
     'sp',
   ] as const;
@@ -177,6 +191,8 @@ export function applyAircraftPatch(prev: Aircraft | undefined, patch: AircraftPa
     registration: patch.rg !== undefined ? patch.rg : (prev?.registration ?? null),
     airline: patch.al !== undefined ? patch.al : (prev?.airline ?? null),
     originIata: patch.oi !== undefined ? patch.oi : (prev?.originIata ?? null),
+    originLat: patch.ola !== undefined ? patch.ola : (prev?.originLat ?? null),
+    originLon: patch.olo !== undefined ? patch.olo : (prev?.originLon ?? null),
     destIata: patch.di !== undefined ? patch.di : (prev?.destIata ?? null),
     seenPosSec: patch.sp !== undefined ? patch.sp : (prev?.seenPosSec ?? 0),
     ts: patch.ts !== undefined ? patch.ts : (prev?.ts ?? Date.now()),

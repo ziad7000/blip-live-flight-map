@@ -15,6 +15,8 @@ export interface RenderedAircraft {
   readonly typeCode: string | null;
   readonly category: string | null;
   readonly originIata: string | null;
+  readonly originLat: number | null;
+  readonly originLon: number | null;
   readonly destIata: string | null;
   readonly squawk: string | null;
   readonly isEmergency: boolean;
@@ -201,6 +203,8 @@ export class InterpolatorEngine {
       typeCode: ac.typeCode,
       category: ac.category,
       originIata: ac.originIata,
+      originLat: ac.originLat ?? null,
+      originLon: ac.originLon ?? null,
       destIata: ac.destIata,
       squawk: ac.squawk,
       isEmergency,

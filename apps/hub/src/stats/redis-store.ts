@@ -3,6 +3,8 @@ import { Redis } from 'ioredis';
 
 const AIRPORT_TTL_SEC = 48 * 60 * 60;
 const HEATMAP_TTL_SEC = 25 * 60 * 60;
+const TRAILS_SNAPSHOT_KEY = 'blip:trails:snapshot';
+const TRAILS_TTL_SEC = 35 * 60;
 
 export function hourKeyFromMs(tsMs: number): string {
   const d = new Date(tsMs);
@@ -43,6 +45,8 @@ export interface AggregateStore {
   ): Promise<{ topOrigins: RouteRank[]; topDestinations: RouteRank[]; routeCoveragePct: number }>;
   incrementHeatmapCells(cellCounts: ReadonlyMap<string, number>, tsMs: number): Promise<void>;
   getHeatmapAggregated(hours: number, nowMs?: number): Promise<{ cells: Map<string, number>; hoursCovered: number }>;
+  saveTrailsSnapshot?(serialized: string): Promise<void>;
+  loadTrailsSnapshot?(): Promise<string | null>;
   close(): Promise<void>;
 }
 
@@ -386,6 +390,24 @@ export class RedisOrMemoryAggregateStore implements AggregateStore {
       }
     }
     return { cells: merged, hoursCovered };
+  }
+
+  async saveTrailsSnapshot(serialized: string): Promise<void> {
+    if (!this.redis || !this.redisConnected) return;
+    try {
+      await this.redis.set(TRAILS_SNAPSHOT_KEY, serialized, 'EX', TRAILS_TTL_SEC);
+    } catch {
+      this.redisConnected = false;
+    }
+  }
+
+  async loadTrailsSnapshot(): Promise<string | null> {
+    if (!this.redis) return null;
+    try {
+      return await this.redis.get(TRAILS_SNAPSHOT_KEY);
+    } catch {
+      return null;
+    }
   }
 
   async close(): Promise<void> {

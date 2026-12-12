@@ -1,6 +1,5 @@
 'use client';
 
-import { HeatmapLayer } from '@deck.gl/aggregation-layers';
 import type { Layer, PickingInfo } from '@deck.gl/core';
 import { IconLayer, PathLayer, ScatterplotLayer, TextLayer } from '@deck.gl/layers';
 import { MapboxOverlay } from '@deck.gl/mapbox';
@@ -16,6 +15,16 @@ import {
 } from '@/lib/format';
 import { liveInterpolator } from '@/features/live/live-store';
 import type { InterpolatorEngine, RenderedAircraft } from './interpolator';
+import {
+  buildIntroTrailSegments,
+  evaluateIntroFlight,
+  INTRO_FLIGHT_END_MS,
+  INTRO_TARGET_COUNT,
+  INTRO_TOTAL_MS,
+  selectIntroFlights,
+  type IntroFlightPlan,
+  type IntroTrailSegment,
+} from './intro-flights';
 import { BLIP_NIGHT_CHART_STYLE, EGYPT_OUTLINE_GEOJSON } from './map-style';
 import { getPlaneIconDataUrl, PLANE_ICON_MAPPING } from './plane-atlas';
 import { buildNightTerminatorGeoJson, isDaylightAt } from './terminator';
@@ -50,6 +59,8 @@ export interface FlightMapProps {
   readonly highlightAirportCode?: string | null;
   readonly showAltitudeLegend?: boolean;
   readonly activeAltBand?: AltitudeBand;
+  readonly introAnimation?: boolean;
+  readonly introCancel?: boolean;
   readonly onSelectAltBand?: (band: AltitudeBand) => void;
   readonly onSelectAircraft?: (hex: string | null) => void;
   readonly onSelectAirport?: (iata: string) => void;
@@ -66,7 +77,34 @@ interface TrailSegment {
 declare global {
   interface Window {
     __BLIP_FPS__?: { fps: number; aircraftRendered: number };
+    __BLIP_INTRO__?: {
+      phase: 'waiting' | 'running' | 'done';
+      elapsedMs: number;
+      introCount: number;
+      renderedCount: number;
+    };
   }
+}
+
+const FEATURED_AIRPORTS_DATA = AIRPORTS.filter((a) => a.featured) as AirportDefinition[];
+const ALL_AIRPORTS_DATA = AIRPORTS as AirportDefinition[];
+
+function buildHeatmapGeoJson(
+  cells: readonly [number, number, number][],
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: cells.map((cell) => ({
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [cell[1], cell[0]],
+      },
+      properties: {
+        weight: cell[2],
+      },
+    })),
+  };
 }
 
 function buildFadingTrailSegments(
@@ -101,6 +139,7 @@ function buildFadingTrailSegments(
  * Living MapLibre GL + deck.gl radar centerpiece.
  * One requestAnimationFrame loop samples the mutable InterpolatorEngine and updates
  * deck.gl layers directly at 60fps with zero React re-renders per frame.
+ * Corridor heatmap runs natively inside MapLibre GL (updated only when cells change).
  */
 export function FlightMap({
   interpolator = liveInterpolator,
@@ -120,6 +159,8 @@ export function FlightMap({
   highlightAirportCode = null,
   showAltitudeLegend = false,
   activeAltBand = 'all',
+  introAnimation = false,
+  introCancel = false,
   onSelectAltBand,
   onSelectAircraft,
   onSelectAirport,
@@ -129,6 +170,7 @@ export function FlightMap({
 }: FlightMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const mapLoadedRef = useRef(false);
   const overlayRef = useRef<MapboxOverlay | null>(null);
   const threeDModRef = useRef<ThreeDModule | null>(null);
   const [hovered, setHovered] = useState<{
@@ -148,8 +190,11 @@ export function FlightMap({
     showPlanes,
     showHeatmap,
     heatmapCells,
+    showTerminator,
     enable3D,
     highlightAirportCode,
+    introAnimation,
+    introCancel,
     onSelectAircraft,
     onSelectAirport,
     onMoveEnd,
@@ -165,8 +210,11 @@ export function FlightMap({
     showPlanes,
     showHeatmap,
     heatmapCells,
+    showTerminator,
     enable3D,
     highlightAirportCode,
+    introAnimation,
+    introCancel,
     onSelectAircraft,
     onSelectAirport,
     onMoveEnd,
@@ -213,9 +261,29 @@ export function FlightMap({
     if (reducedMotion || cameraTarget.instant) {
       map.jumpTo(opts);
     } else {
-      map.flyTo({ ...opts, duration: 1100, essential: false });
+      map.flyTo({ ...opts, duration: 1050, essential: false });
     }
   }, [cameraTarget]);
+
+  // Update native MapLibre corridor heatmap GeoJSON source ONLY when heatmapCells changes
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    const src = map.getSource('blip-corridor-heatmap') as maplibregl.GeoJSONSource | undefined;
+    if (src) {
+      src.setData(buildHeatmapGeoJson(heatmapCells));
+    }
+  }, [heatmapCells]);
+
+  // GPU-native fade transition for the MapLibre corridor heatmap layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapLoadedRef.current) return;
+    if (map.getLayer('blip-corridor-heatmap-layer')) {
+      const targetOpacity = showHeatmap && heatmapCells.length > 0 ? 0.88 : 0;
+      map.setPaintProperty('blip-corridor-heatmap-layer', 'heatmap-opacity', targetOpacity);
+    }
+  }, [showHeatmap, heatmapCells.length]);
 
   // Toggle solar day/night terminator layer visibility
   useEffect(() => {
@@ -241,6 +309,9 @@ export function FlightMap({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    mapLoadedRef.current = false;
 
     let map: maplibregl.Map;
     try {
@@ -274,7 +345,7 @@ export function FlightMap({
     map.addControl(overlay as unknown as maplibregl.IControl);
     overlayRef.current = overlay;
 
-    // Cancel "Follow this flight" automatically if user manually drags or zooms
+    // Cancel "Follow this flight" automatically if user manually drags
     const cancelFollowOnInteract = () => {
       if (livePropsRef.current.followHex) {
         livePropsRef.current.onCancelFollow?.();
@@ -292,7 +363,87 @@ export function FlightMap({
     });
 
     map.on('load', () => {
-      // Subtle Egypt boundary highlight
+      mapLoadedRef.current = true;
+
+      // Native GPU MapLibre GL 24h corridor heatmap (zero per-frame JS/GPU texture thrash)
+      if (!map.getSource('blip-corridor-heatmap')) {
+        const currentProps = livePropsRef.current;
+        map.addSource('blip-corridor-heatmap', {
+          type: 'geojson',
+          data: buildHeatmapGeoJson(currentProps.heatmapCells),
+        });
+        map.addLayer({
+          id: 'blip-corridor-heatmap-layer',
+          type: 'heatmap',
+          source: 'blip-corridor-heatmap',
+          paint: {
+            'heatmap-weight': [
+              'interpolate',
+              ['linear'],
+              ['get', 'weight'],
+              0,
+              0,
+              2,
+              0.25,
+              10,
+              0.6,
+              40,
+              0.85,
+              120,
+              1,
+            ],
+            'heatmap-intensity': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              3,
+              0.9,
+              6,
+              1.35,
+              9,
+              1.75,
+            ],
+            'heatmap-radius': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              3,
+              14,
+              5,
+              22,
+              7,
+              32,
+              9,
+              44,
+            ],
+            'heatmap-color': [
+              'interpolate',
+              ['linear'],
+              ['heatmap-density'],
+              0,
+              'rgba(9, 12, 16, 0)',
+              0.12,
+              'rgba(22, 46, 68, 0.45)',
+              0.32,
+              'rgba(42, 134, 144, 0.72)',
+              0.56,
+              'rgba(196, 164, 78, 0.86)',
+              0.78,
+              'rgba(229, 153, 62, 0.94)',
+              1.0,
+              'rgba(255, 241, 204, 1)',
+            ],
+            'heatmap-opacity':
+              currentProps.showHeatmap && currentProps.heatmapCells.length > 0 ? 0.88 : 0,
+            'heatmap-opacity-transition': {
+              duration: reducedMotion ? 0 : 450,
+              delay: 0,
+            },
+          },
+        });
+      }
+
+      // Subtle Egypt boundary highlight rendered above corridor heatmap
       if (!map.getSource('blip-egypt-outline')) {
         map.addSource('blip-egypt-outline', {
           type: 'geojson',
@@ -311,7 +462,7 @@ export function FlightMap({
         });
       }
 
-      // Real-time astronomical solar terminator
+      // Real-time astronomical solar terminator (hidden by default — day mode)
       if (!map.getSource('blip-night-terminator')) {
         map.addSource('blip-night-terminator', {
           type: 'geojson',
@@ -322,7 +473,7 @@ export function FlightMap({
           type: 'fill',
           source: 'blip-night-terminator',
           layout: {
-            visibility: showTerminator ? 'visible' : 'none',
+            visibility: livePropsRef.current.showTerminator ? 'visible' : 'none',
           },
           paint: {
             'fill-color': '#03060c',
@@ -334,7 +485,7 @@ export function FlightMap({
           type: 'line',
           source: 'blip-night-terminator',
           layout: {
-            visibility: showTerminator ? 'visible' : 'none',
+            visibility: livePropsRef.current.showTerminator ? 'visible' : 'none',
           },
           paint: {
             'line-color': '#e5993e',
@@ -345,8 +496,9 @@ export function FlightMap({
       }
     });
 
-    // Update solar terminator every 5 minutes
+    // Update solar terminator every 5 minutes if ever enabled
     const terminatorInterval = window.setInterval(() => {
+      if (!livePropsRef.current.showTerminator) return;
       const src = map.getSource('blip-night-terminator') as maplibregl.GeoJSONSource | undefined;
       src?.setData(buildNightTerminatorGeoJson(new Date()));
     }, 300_000);
@@ -356,11 +508,64 @@ export function FlightMap({
     let frameCount = 0;
     let fpsWindowStart = performance.now();
     let lastFollowCenterMs = 0;
+    let lastFrameMs = performance.now();
+
+    // Smooth plane layer cross-fade state (0 -> 1 over ~350ms when switching Corridors)
+    let planeFadeAlpha = livePropsRef.current.showPlanes ? 1 : 0;
+    let lastStaticOverlayKey = '';
+
+    // One-time homepage 3-second intro animation state (zero React re-renders)
+    let introPhase: 'waiting' | 'running' | 'done' =
+      livePropsRef.current.introAnimation && !reducedMotion ? 'waiting' : 'done';
+    let introStartMs = 0;
+    let introPlans: IntroFlightPlan[] = [];
+    let introHexSet = new Set<string>();
 
     const renderFrame = (nowMs: number) => {
       const props = livePropsRef.current;
+      const dtMs = Math.min(100, Math.max(0, nowMs - lastFrameMs));
+      lastFrameMs = nowMs;
+
+      // Advance smooth ~350ms plane cross-fade alpha
+      const targetPlaneAlpha = props.showPlanes ? 1 : 0;
+      if (reducedMotion) {
+        planeFadeAlpha = targetPlaneAlpha;
+      } else if (Math.abs(planeFadeAlpha - targetPlaneAlpha) > 0.002) {
+        const step = dtMs / 350;
+        planeFadeAlpha =
+          planeFadeAlpha < targetPlaneAlpha
+            ? Math.min(targetPlaneAlpha, planeFadeAlpha + step)
+            : Math.max(targetPlaneAlpha, planeFadeAlpha - step);
+      } else {
+        planeFadeAlpha = targetPlaneAlpha;
+      }
+
+      // Cancel/complete intro cleanly if user navigates to another chapter early
+      if (introPhase !== 'done' && (props.introCancel || !props.showPlanes)) {
+        introPhase = 'done';
+      }
+
       const zoom = map.getZoom();
-      const sampled = props.showPlanes
+      const hasAnimatedDeckContent =
+        planeFadeAlpha > 0.005 || introPhase === 'running' || props.trailPoints.length >= 2;
+      const staticOverlayKey = `${props.highlightAirportCode ?? ''}:${zoom >= 5.5 ? 1 : 0}:0`;
+
+      // When planes are fully faded out (e.g. settled in Corridors), avoid rebuilding deck.gl
+      // layers 60x/sec — MapboxOverlay syncs camera transforms on static airport layers natively.
+      if (!hasAnimatedDeckContent && introPhase !== 'waiting' && lastStaticOverlayKey === staticOverlayKey) {
+        frameCount += 1;
+        if (nowMs - fpsWindowStart >= 1000) {
+          const fps = Math.round((frameCount * 1000) / (nowMs - fpsWindowStart));
+          window.__BLIP_FPS__ = { fps, aircraftRendered: 0 };
+          frameCount = 0;
+          fpsWindowStart = nowMs;
+        }
+        rafId = requestAnimationFrame(renderFrame);
+        return;
+      }
+
+      const shouldSamplePlanes = planeFadeAlpha > 0.005 || introPhase === 'waiting';
+      const sampled = shouldSamplePlanes
         ? props.interpolator.sampleAll(nowMs, props.filterPredicate)
         : [];
 
@@ -368,35 +573,11 @@ export function FlightMap({
       const is3D = props.enable3D && threeDModRef.current !== null;
       const elev3D = threeDModRef.current?.elevationMeters3D;
 
-      // 1. Optional 24h corridor heatmap layer (Marine Obsidian -> Amber -> Warm Gold)
-      if (props.showHeatmap && props.heatmapCells.length > 0) {
-        layers.push(
-          new HeatmapLayer<[number, number, number]>({
-            id: 'blip-corridor-heatmap',
-            data: props.heatmapCells as [number, number, number][],
-            getPosition: (d) => [d[1], d[0]],
-            getWeight: (d) => d[2],
-            radiusPixels: zoom < 5 ? 24 : 36,
-            intensity: 1.35,
-            threshold: 0.04,
-            colorRange: [
-              [22, 42, 62, 60],
-              [42, 118, 130, 130],
-              [142, 166, 94, 175],
-              [229, 153, 62, 215],
-              [245, 206, 128, 240],
-              [255, 241, 204, 255],
-            ],
-            pickable: false,
-          }),
-        );
-      }
-
-      // 2. Airport hub markers & IATA labels
+      // 1. Airport hub markers & IATA labels
       layers.push(
         new ScatterplotLayer<AirportDefinition>({
           id: 'blip-airports-dots',
-          data: AIRPORTS as AirportDefinition[],
+          data: ALL_AIRPORTS_DATA,
           getPosition: (d) => [d.lon, d.lat],
           getRadius: (d) =>
             d.iata === props.highlightAirportCode || d.icao === props.highlightAirportCode
@@ -434,7 +615,7 @@ export function FlightMap({
       layers.push(
         new TextLayer<AirportDefinition>({
           id: 'blip-airports-labels',
-          data: AIRPORTS.filter((a) => a.featured || zoom >= 5.5) as AirportDefinition[],
+          data: zoom >= 5.5 ? ALL_AIRPORTS_DATA : FEATURED_AIRPORTS_DATA,
           getPosition: (d) => [d.lon, d.lat],
           getText: (d) => d.iata,
           getPixelOffset: [0, -14],
@@ -448,11 +629,111 @@ export function FlightMap({
           outlineWidth: 3,
           outlineColor: [9, 12, 16, 235],
           pickable: false,
+          updateTriggers: {
+            getColor: [props.highlightAirportCode],
+          },
         }),
       );
 
+      // 2. Resolve homepage 3-second intro animation choreography (if opted-in)
+      let planesToRender: RenderedAircraft[] = sampled;
+      let remainderFadeFactor = 1;
+      let introElapsedMs = 0;
+
+      if (introPhase === 'waiting') {
+        if (mapLoadedRef.current && sampled.length > 0) {
+          introPlans = selectIntroFlights(sampled, INTRO_TARGET_COUNT);
+          introHexSet = new Set(introPlans.map((p) => p.hex));
+          if (introPlans.length > 0) {
+            introPhase = 'running';
+            introStartMs = nowMs;
+          } else {
+            introPhase = 'done';
+          }
+        } else {
+          planesToRender = [];
+        }
+      }
+
+      if (introPhase === 'running') {
+        introElapsedMs = nowMs - introStartMs;
+        if (introElapsedMs >= INTRO_TOTAL_MS) {
+          introPhase = 'done';
+          planesToRender = sampled;
+          remainderFadeFactor = 1;
+        } else {
+          const liveByHex = new Map<string, RenderedAircraft>();
+          for (const ac of sampled) {
+            liveByHex.set(ac.hex, ac);
+          }
+
+          // Sweeping low-opacity trails from each origin -> animated plane position
+          const introTrails = buildIntroTrailSegments(
+            introPlans,
+            liveByHex,
+            introElapsedMs,
+            (ac) => altitudeToRgb(ac?.altBaroFt ?? 32000, false, false),
+          );
+          if (introTrails.length > 0 && planeFadeAlpha > 0.01) {
+            layers.push(
+              new PathLayer<IntroTrailSegment>({
+                id: 'blip-intro-trails',
+                data: introTrails,
+                getPath: (d) => d.path,
+                getColor: (d) => [
+                  d.color[0],
+                  d.color[1],
+                  d.color[2],
+                  Math.round(d.color[3] * planeFadeAlpha),
+                ],
+                getWidth: 1.75,
+                widthUnits: 'pixels',
+                capRounded: true,
+                pickable: false,
+              }),
+            );
+          }
+
+          if (introElapsedMs < INTRO_FLIGHT_END_MS) {
+            // Phase A (0 -> 2.6s): animate 20 real planes from origin -> live dead-reckoned positions
+            const animatedPlanes: RenderedAircraft[] = [];
+            for (const plan of introPlans) {
+              const liveAc = liveByHex.get(plan.hex);
+              if (!liveAc) continue;
+              const evalPos = evaluateIntroFlight(plan, liveAc, introElapsedMs);
+              if (!evalPos.started) continue;
+              animatedPlanes.push({
+                ...liveAc,
+                lat: evalPos.lat,
+                lon: evalPos.lon,
+                trackDeg: evalPos.trackDeg,
+              });
+            }
+            planesToRender = animatedPlanes;
+            remainderFadeFactor = 0;
+          } else {
+            // Phase B (2.6s -> 3.0s): 20 planes are settled on live coordinates; fade in rest of fleet
+            const u = Math.min(
+              1,
+              (introElapsedMs - INTRO_FLIGHT_END_MS) / (INTRO_TOTAL_MS - INTRO_FLIGHT_END_MS),
+            );
+            remainderFadeFactor = 1 - Math.pow(1 - u, 3);
+            planesToRender = sampled;
+          }
+        }
+      }
+
+      if (props.introAnimation) {
+        window.__BLIP_INTRO__ = {
+          phase: introPhase,
+          elapsedMs: introPhase === 'running' ? Math.round(introElapsedMs) : introPhase === 'done' ? INTRO_TOTAL_MS : 0,
+          introCount: introPlans.length,
+          renderedCount: planesToRender.length,
+        };
+      }
+
       // 3. Fading trail for selected aircraft
-      if (props.trailPoints.length >= 2) {
+      if (props.trailPoints.length >= 2 && planeFadeAlpha > 0.01) {
         const segments = buildFadingTrailSegments(
           props.trailPoints,
           is3D,
@@ -469,7 +750,12 @@ export function FlightMap({
             id: 'blip-selected-trail',
             data: segments,
             getPath: (d) => d.path,
-            getColor: (d) => d.color,
+            getColor: (d) => [
+              d.color[0],
+              d.color[1],
+              d.color[2],
+              Math.round(d.color[3] * planeFadeAlpha),
+            ],
             getWidth: 2.5,
             widthUnits: 'pixels',
             capRounded: true,
@@ -479,43 +765,54 @@ export function FlightMap({
       }
 
       // 4. Optional lazy-loaded 3D altitude vertical stems (Milestone 12)
-      if (is3D && threeDModRef.current && sampled.length > 0) {
+      if (is3D && threeDModRef.current && planesToRender.length > 0 && planeFadeAlpha > 0.05) {
         layers.push(
-          ...threeDModRef.current.createThreeDAltitudeLayers(sampled, props.selectedHex),
+          ...threeDModRef.current.createThreeDAltitudeLayers(planesToRender, props.selectedHex),
         );
       }
 
       // 5. Selected & emergency concentric radar-blip rings
-      const highlighted = sampled.filter(
-        (ac) => ac.hex === props.selectedHex || ac.isEmergency,
-      );
-      if (highlighted.length > 0) {
-        layers.push(
-          new ScatterplotLayer<RenderedAircraft>({
-            id: 'blip-highlight-rings',
-            data: highlighted,
-            getPosition: (d) =>
-              is3D && elev3D ? [d.lon, d.lat, elev3D(d)] : [d.lon, d.lat],
-            getRadius: (d) => (d.isEmergency ? 20 : 17),
-            radiusUnits: 'pixels',
-            filled: false,
-            stroked: true,
-            getLineWidth: 2,
-            lineWidthUnits: 'pixels',
-            getLineColor: (d) =>
-              d.isEmergency ? [232, 93, 93, 240] : [229, 153, 62, 235],
-            pickable: false,
-          }),
+      if (planeFadeAlpha > 0.01 && planesToRender.length > 0) {
+        const highlighted = planesToRender.filter(
+          (ac) => ac.hex === props.selectedHex || ac.isEmergency,
         );
+        if (highlighted.length > 0) {
+          layers.push(
+            new ScatterplotLayer<RenderedAircraft>({
+              id: 'blip-highlight-rings',
+              data: highlighted,
+              getPosition: (d) =>
+                is3D && elev3D ? [d.lon, d.lat, elev3D(d)] : [d.lon, d.lat],
+              getRadius: (d) => (d.isEmergency ? 20 : 17),
+              radiusUnits: 'pixels',
+              filled: false,
+              stroked: true,
+              getLineWidth: 2,
+              lineWidthUnits: 'pixels',
+              getLineColor: (d) =>
+                d.isEmergency
+                  ? [232, 93, 93, Math.round(240 * planeFadeAlpha)]
+                  : [229, 153, 62, Math.round(235 * planeFadeAlpha)],
+              pickable: false,
+              updateTriggers: {
+                getLineColor: [Math.round(planeFadeAlpha * 100)],
+              },
+            }),
+          );
+        }
       }
 
-      // 6. Main aircraft IconLayer
-      if (props.showPlanes && sampled.length > 0) {
+      // 6. Main aircraft IconLayer (with smooth cross-fade & intro remainder fade-in)
+      if (planeFadeAlpha > 0.005 && planesToRender.length > 0) {
         const nowDate = new Date();
+        const isFadingRemainder = introPhase === 'running' && remainderFadeFactor < 0.999;
+        const alphaTrigger = Math.round(planeFadeAlpha * 100);
+        const remainderTrigger = Math.round(remainderFadeFactor * 100);
+
         layers.push(
           new IconLayer<RenderedAircraft>({
             id: 'blip-aircraft-icons',
-            data: sampled,
+            data: planesToRender,
             iconAtlas: planeAtlas,
             iconMapping: PLANE_ICON_MAPPING,
             getIcon: () => 'plane',
@@ -531,21 +828,26 @@ export function FlightMap({
             sizeUnits: 'pixels',
             getColor: (d) => {
               const [r, g, b] = altitudeToRgb(d.altBaroFt, d.onGround, d.isEmergency);
-              // Subtle sunlit altitude lift for high-altitude daylight aircraft
               const sunlitBoost =
                 !d.isEmergency &&
                 !d.onGround &&
                 (d.altBaroFt ?? 0) > 25000 &&
-                (!showTerminator || isDaylightAt(d.lat, d.lon, nowDate))
+                (!props.showTerminator || isDaylightAt(d.lat, d.lon, nowDate))
                   ? 16
                   : 0;
-              const alpha = d.isStale ? 115 : d.hex === props.selectedHex ? 255 : 238;
+              const baseAlpha = d.isStale ? 115 : d.hex === props.selectedHex ? 255 : 238;
+              const perPlaneFactor =
+                isFadingRemainder && !introHexSet.has(d.hex) ? remainderFadeFactor : 1;
+              const alpha = Math.round(baseAlpha * planeFadeAlpha * perPlaneFactor);
               return [
                 Math.min(255, r + sunlitBoost),
                 Math.min(255, g + sunlitBoost),
                 Math.min(255, b + sunlitBoost),
                 alpha,
               ];
+            },
+            updateTriggers: {
+              getColor: [alphaTrigger, remainderTrigger, props.selectedHex],
             },
             billboard: false,
             pickable: interactive,
@@ -568,49 +870,55 @@ export function FlightMap({
         );
 
         // 7. Spatially decluttered callsign labels (zoom >= 7.8 or selected/emergency only)
-        const labeled: RenderedAircraft[] = [];
-        const occupiedCells = new Set<string>();
-        const cellScale = zoom >= 9.5 ? 16 : 6;
-        for (const ac of sampled) {
-          if (ac.hex === props.selectedHex || ac.isEmergency) {
+        if (introPhase === 'done' && planeFadeAlpha > 0.2) {
+          const labeled: RenderedAircraft[] = [];
+          const occupiedCells = new Set<string>();
+          const cellScale = zoom >= 9.5 ? 16 : 6;
+          for (const ac of planesToRender) {
+            if (ac.hex === props.selectedHex || ac.isEmergency) {
+              labeled.push(ac);
+              occupiedCells.add(`${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`);
+              continue;
+            }
+            if (zoom < 7.8 || labeled.length >= 45) continue;
+            const cellKey = `${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`;
+            if (occupiedCells.has(cellKey)) continue;
+            occupiedCells.add(cellKey);
             labeled.push(ac);
-            occupiedCells.add(`${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`);
-            continue;
           }
-          if (zoom < 7.8 || labeled.length >= 45) continue;
-          const cellKey = `${Math.round(ac.lat * cellScale)}:${Math.round(ac.lon * cellScale)}`;
-          if (occupiedCells.has(cellKey)) continue;
-          occupiedCells.add(cellKey);
-          labeled.push(ac);
-        }
 
-        if (labeled.length > 0) {
-          layers.push(
-            new TextLayer<RenderedAircraft>({
-              id: 'blip-callsign-labels',
-              data: labeled,
-              getPosition: (d) =>
-                is3D && elev3D ? [d.lon, d.lat, elev3D(d)] : [d.lon, d.lat],
-              getText: (d) => d.callsign || d.hex,
-              getPixelOffset: [0, 16],
-              getSize: 11,
-              getColor: (d) =>
-                d.isEmergency
-                  ? [232, 93, 93, 255]
-                  : d.hex === props.selectedHex
-                    ? [229, 153, 62, 255]
-                    : [238, 242, 246, 215],
-              fontFamily: 'JetBrains Mono, ui-monospace, monospace',
-              fontWeight: 500,
-              outlineWidth: 3,
-              outlineColor: [9, 12, 16, 235],
-              pickable: false,
-            }),
-          );
+          if (labeled.length > 0) {
+            layers.push(
+              new TextLayer<RenderedAircraft>({
+                id: 'blip-callsign-labels',
+                data: labeled,
+                getPosition: (d) =>
+                  is3D && elev3D ? [d.lon, d.lat, elev3D(d)] : [d.lon, d.lat],
+                getText: (d) => d.callsign || d.hex,
+                getPixelOffset: [0, 16],
+                getSize: 11,
+                getColor: (d) =>
+                  d.isEmergency
+                    ? [232, 93, 93, Math.round(255 * planeFadeAlpha)]
+                    : d.hex === props.selectedHex
+                      ? [229, 153, 62, Math.round(255 * planeFadeAlpha)]
+                      : [238, 242, 246, Math.round(215 * planeFadeAlpha)],
+                fontFamily: 'JetBrains Mono, ui-monospace, monospace',
+                fontWeight: 500,
+                outlineWidth: 3,
+                outlineColor: [9, 12, 16, 235],
+                pickable: false,
+                updateTriggers: {
+                  getColor: [alphaTrigger, props.selectedHex],
+                },
+              }),
+            );
+          }
         }
       }
 
       overlay.setProps({ layers });
+      lastStaticOverlayKey = hasAnimatedDeckContent ? '' : staticOverlayKey;
 
       // Follow-this-flight camera lock (throttled smoothly to ~10 Hz so map drag stays silky)
       if (props.followHex && nowMs - lastFollowCenterMs >= 100) {
@@ -629,7 +937,7 @@ export function FlightMap({
       frameCount += 1;
       if (nowMs - fpsWindowStart >= 1000) {
         const fps = Math.round((frameCount * 1000) / (nowMs - fpsWindowStart));
-        window.__BLIP_FPS__ = { fps, aircraftRendered: sampled.length };
+        window.__BLIP_FPS__ = { fps, aircraftRendered: planesToRender.length };
         frameCount = 0;
         fpsWindowStart = nowMs;
       }
@@ -642,6 +950,7 @@ export function FlightMap({
     return () => {
       cancelAnimationFrame(rafId);
       clearInterval(terminatorInterval);
+      mapLoadedRef.current = false;
       map.remove();
       mapRef.current = null;
       overlayRef.current = null;

@@ -8,7 +8,7 @@ import {
 } from '@blip/shared';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
 import { ColdStartBanner } from '@/components/ui/ColdStartBanner';
@@ -54,6 +54,15 @@ const HourlyActivityChart = dynamic(
 type ChapterId = 'now' | 'airports' | 'corridors' | 'architecture';
 type FeaturedCode = 'IST' | 'ATH' | 'DXB' | 'CAI';
 
+const CHAPTER_ORDER: readonly ChapterId[] = ['now', 'airports', 'corridors', 'architecture'];
+const CHAPTER_LABELS: Record<ChapterId, string> = {
+  now: 'Right now',
+  airports: 'The airports',
+  corridors: 'The corridors',
+  architecture: 'Architecture',
+};
+const SNAP_COOLDOWN_MS = 650;
+
 const FEATURED_CODES: readonly FeaturedCode[] = ['IST', 'ATH', 'DXB', 'CAI'];
 
 const AIRPORT_CAMERAS: Record<FeaturedCode, CameraTarget> = {
@@ -71,12 +80,21 @@ export function HomeExperience() {
   const [heatmapCells, setHeatmapCells] = useState<[number, number, number][]>([]);
   const [heatmapHours, setHeatmapHours] = useState(0);
 
+  const storyContainerRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
+  const activeChapterRef = useRef<ChapterId>('now');
+  const lastSnapMsRef = useRef(0);
+
   const chapterRefs = useRef<Record<ChapterId, HTMLElement | null>>({
     now: null,
     airports: null,
     corridors: null,
     architecture: null,
   });
+
+  useEffect(() => {
+    activeChapterRef.current = activeChapter;
+  }, [activeChapter]);
 
   const connectionMode = useLiveStore((s) => s.connectionMode);
   const coldStartAttempt = useLiveStore((s) => s.coldStartAttempt);
@@ -94,27 +112,186 @@ export function HomeExperience() {
 
   useEffect(() => acquireLiveConnection(), []);
 
-  // Scroll-linked chapter observer so the sticky radar follows the narrative
-  useEffect(() => {
-    const entries = Object.entries(chapterRefs.current) as [ChapterId, HTMLElement | null][];
-    const nodes = entries.filter((e): e is [ChapterId, HTMLElement] => e[1] !== null);
-    if (nodes.length === 0) return;
+  const scrollToChapter = useCallback((chapterId: ChapterId) => {
+    const el = chapterRefs.current[chapterId];
+    const container = storyContainerRef.current;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const behavior: ScrollBehavior = reducedMotion ? 'auto' : 'smooth';
 
-    const observer = new IntersectionObserver(
-      (observed) => {
-        for (const item of observed) {
-          if (item.isIntersecting) {
-            const id = item.target.getAttribute('data-chapter') as ChapterId | null;
-            if (id) setActiveChapter(id);
-          }
-        }
-      },
-      { rootMargin: '-35% 0px -45% 0px', threshold: 0.05 },
-    );
+    lastSnapMsRef.current = performance.now();
+    activeChapterRef.current = chapterId;
+    setActiveChapter(chapterId);
 
-    for (const [, el] of nodes) observer.observe(el);
-    return () => observer.disconnect();
+    if (!el) return;
+    if (window.innerWidth > 1024 && container) {
+      container.scrollTo({ top: el.offsetTop, behavior });
+    } else {
+      el.scrollIntoView({ behavior, block: 'start' });
+    }
   }, []);
+
+  const scrollToFooter = useCallback(() => {
+    const container = storyContainerRef.current;
+    if (!container || window.innerWidth <= 1024) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    lastSnapMsRef.current = performance.now();
+    container.scrollTo({
+      top: Math.max(0, container.scrollHeight - container.clientHeight),
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+  }, []);
+
+  // Scroll-linked chapter observer anchored to storyContainerRef on desktop (> 1024px)
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 1025px)');
+    let observer: IntersectionObserver | null = null;
+
+    const setupObserver = () => {
+      observer?.disconnect();
+      const entries = Object.entries(chapterRefs.current) as [ChapterId, HTMLElement | null][];
+      const nodes = entries.filter((e): e is [ChapterId, HTMLElement] => e[1] !== null);
+      if (nodes.length === 0) return;
+
+      const isDesktop = mql.matches;
+      observer = new IntersectionObserver(
+        (observed) => {
+          // Avoid intermediate chapter flashes during programmatic snap glide
+          if (performance.now() - lastSnapMsRef.current < SNAP_COOLDOWN_MS + 50) return;
+
+          let bestId: ChapterId | null = null;
+          let bestRatio = 0;
+          for (const item of observed) {
+            if (item.isIntersecting && item.intersectionRatio >= bestRatio) {
+              const id = item.target.getAttribute('data-chapter') as ChapterId | null;
+              if (id) {
+                bestId = id;
+                bestRatio = item.intersectionRatio;
+              }
+            }
+          }
+          if (bestId) {
+            activeChapterRef.current = bestId;
+            setActiveChapter(bestId);
+          }
+        },
+        {
+          root: isDesktop ? storyContainerRef.current : null,
+          rootMargin: isDesktop ? '-25% 0px -25% 0px' : '-35% 0px -45% 0px',
+          threshold: [0.1, 0.4, 0.7],
+        },
+      );
+
+      for (const [, el] of nodes) observer.observe(el);
+    };
+
+    setupObserver();
+    mql.addEventListener('change', setupObserver);
+    return () => {
+      observer?.disconnect();
+      mql.removeEventListener('change', setupObserver);
+    };
+  }, []);
+
+  // Deliberate chapter-by-chapter wheel + keyboard snapping on desktop (> 1024px)
+  useEffect(() => {
+    const container = storyContainerRef.current;
+    if (!container) return;
+
+    const handleBoundaryStep = (dir: 1 | -1, prevent: () => void) => {
+      if (window.innerWidth <= 1024) return;
+
+      const now = performance.now();
+      if (now - lastSnapMsRef.current < SNAP_COOLDOWN_MS) {
+        prevent();
+        return;
+      }
+
+      const currentId = activeChapterRef.current;
+      const currentEl = chapterRefs.current[currentId];
+      if (!currentEl) return;
+
+      const viewTop = container.scrollTop;
+      const viewBottom = viewTop + container.clientHeight;
+      const elTop = currentEl.offsetTop;
+      const elBottom = elTop + currentEl.offsetHeight;
+      const archTop = chapterRefs.current.architecture?.offsetTop ?? elTop;
+
+      const atFooter =
+        footerRef.current !== null &&
+        currentId === 'architecture' &&
+        viewTop > archTop + 16 &&
+        viewBottom >= container.scrollHeight - 24;
+
+      // Returning upward from the footer lands cleanly on the Architecture chapter
+      if (dir < 0 && atFooter) {
+        prevent();
+        scrollToChapter('architecture');
+        return;
+      }
+
+      // If a chapter genuinely overflows the viewport, let the user scroll to its edge before snapping
+      const chapterOverflows = currentEl.offsetHeight > container.clientHeight + 36;
+      if (chapterOverflows) {
+        if (dir > 0 && viewBottom < elBottom - 20) return;
+        if (dir < 0 && viewTop > elTop + 20) return;
+      }
+
+      const idx = CHAPTER_ORDER.indexOf(currentId);
+      if (dir > 0) {
+        if (idx < CHAPTER_ORDER.length - 1) {
+          const nextId = CHAPTER_ORDER[idx + 1];
+          if (nextId) {
+            prevent();
+            scrollToChapter(nextId);
+          }
+        } else if (viewBottom < container.scrollHeight - 8) {
+          prevent();
+          scrollToFooter();
+        }
+      } else if (idx > 0) {
+        const prevId = CHAPTER_ORDER[idx - 1];
+        if (prevId) {
+          prevent();
+          scrollToChapter(prevId);
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (window.innerWidth <= 1024) return;
+      // Ignore horizontal gestures or micro-jitter
+      if (Math.abs(e.deltaY) < Math.abs(e.deltaX) || Math.abs(e.deltaY) < 4) return;
+      handleBoundaryStep(e.deltaY > 0 ? 1 : -1, () => e.preventDefault());
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (window.innerWidth <= 1024) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable ||
+          target.closest('[role="tablist"]') !== null)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        handleBoundaryStep(1, () => e.preventDefault());
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        handleBoundaryStep(-1, () => e.preventDefault());
+      }
+    };
+
+    container.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      container.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [scrollToChapter, scrollToFooter]);
 
   // Fetch selected featured airport stats from hub
   useEffect(() => {
@@ -194,9 +371,27 @@ export function HomeExperience() {
         statusDetail={lastSuccessAt ? formatAgeSeconds(lastSuccessAt) : undefined}
       />
 
-      <main id="main-content" className="editorial-layout">
-        {/* Left scrolling editorial column */}
-        <div className="editorial-story">
+      <div className="editorial-layout">
+        {/* Left snap-scrolling editorial column + minimal chapter rail */}
+        <div className="editorial-story-column">
+          <nav className="chapter-rail" aria-label="Story chapters">
+            {CHAPTER_ORDER.map((id) => (
+              <button
+                key={id}
+                type="button"
+                className="chapter-rail-btn"
+                aria-label={`Jump to ${CHAPTER_LABELS[id]}`}
+                aria-current={activeChapter === id ? 'step' : undefined}
+                title={CHAPTER_LABELS[id]}
+                onClick={() => scrollToChapter(id)}
+              >
+                <span className="chapter-rail-dot" aria-hidden="true" />
+              </button>
+            ))}
+          </nav>
+
+          <div ref={storyContainerRef} className="editorial-story">
+            <main id="main-content">
           {/* Chapter 1: Right now (Hero fits first viewport with primary CTA visible) */}
           <section
             ref={(el) => {
@@ -305,7 +500,7 @@ export function HomeExperience() {
             }}
             data-chapter="airports"
             className="editorial-chapter"
-            style={{ display: 'flex', flexDirection: 'column', gap: 20 }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
           >
             <div>
               <h2>The airports</h2>
@@ -387,7 +582,7 @@ export function HomeExperience() {
                           </tr>
                         </thead>
                         <tbody>
-                          {airportStats.approachingNow.slice(0, 6).map((f) => (
+                          {airportStats.approachingNow.slice(0, 4).map((f) => (
                             <tr key={f.hex}>
                               <td className="mono">
                                 <Link
@@ -577,9 +772,15 @@ export function HomeExperience() {
               </Link>
             </div>
           </section>
+            </main>
+
+            <div ref={footerRef} className="editorial-footer-snap">
+              <SiteFooter />
+            </div>
+          </div>
         </div>
 
-        {/* Right sticky living radar centerpiece */}
+        {/* Right fixed living radar centerpiece */}
         <div className="editorial-map-column">
           <div className="map-caption-bar">
             <div className="map-caption-chip">
@@ -596,6 +797,8 @@ export function HomeExperience() {
             initialZoom={3.55}
             cameraTarget={cameraTarget}
             interactive={false}
+            introAnimation={true}
+            introCancel={activeChapter !== 'now'}
             showPlanes={activeChapter !== 'corridors'}
             showHeatmap={activeChapter === 'corridors'}
             heatmapCells={heatmapCells}
@@ -604,9 +807,7 @@ export function HomeExperience() {
             showAltitudeLegend={activeChapter !== 'corridors'}
           />
         </div>
-      </main>
-
-      <SiteFooter />
+      </div>
     </div>
   );
 }

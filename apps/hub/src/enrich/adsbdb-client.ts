@@ -16,12 +16,16 @@ interface AdsbdbApiResponse {
         icao_code?: string | null;
         name?: string | null;
         municipality?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
       };
       destination?: {
         iata_code?: string | null;
         icao_code?: string | null;
         name?: string | null;
         municipality?: string | null;
+        latitude?: number | null;
+        longitude?: number | null;
       };
     };
   };
@@ -221,6 +225,14 @@ export class AdsbdbEnrichmentClient {
         originIcao: fr.origin?.icao_code ?? null,
         originName: fr.origin?.name ?? null,
         originCity: fr.origin?.municipality ?? null,
+        originLat:
+          typeof fr.origin?.latitude === 'number' && Number.isFinite(fr.origin.latitude)
+            ? fr.origin.latitude
+            : null,
+        originLon:
+          typeof fr.origin?.longitude === 'number' && Number.isFinite(fr.origin.longitude)
+            ? fr.origin.longitude
+            : null,
         destIata: fr.destination?.iata_code ?? null,
         destIcao: fr.destination?.icao_code ?? null,
         destName: fr.destination?.name ?? null,

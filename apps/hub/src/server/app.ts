@@ -127,6 +127,8 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
   let degraded = false;
   let lastSuccessAt: number | null = null;
   let lastStatsBroadcastMs = 0;
+  let lastTrailPersistMs = 0;
+  let trailsHydrated = false;
 
   let wsServerRef: HubWsServer | null = null;
 
@@ -147,6 +149,8 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
               route.destIata,
               route.airlineName,
               now,
+              route.originLat ?? null,
+              route.originLon ?? null,
             );
             if (patch) patches.push(patch);
           }
@@ -246,7 +250,20 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
         Math.round(3_600_000 / Math.max(2000, pollLoopRef?.getCurrentIntervalMs() ?? config.activePollIntervalMs)),
       );
       await insights.ingestFrame(allAircraft, ingest.removed, expectedPollsPerHour, outcome.ts);
+      if (!trailsHydrated && aggregateStore.loadTrailsSnapshot && aggregateStore.isRedisConnected()) {
+        trailsHydrated = true;
+        const saved = await aggregateStore.loadTrailsSnapshot();
+        if (saved) trailStore.hydrateSnapshot(saved, outcome.ts);
+      }
       trailStore.recordBatch(allAircraft, ingest.removed, outcome.ts);
+      if (
+        aggregateStore.saveTrailsSnapshot &&
+        aggregateStore.isRedisConnected() &&
+        outcome.ts - lastTrailPersistMs >= 60_000
+      ) {
+        lastTrailPersistMs = outcome.ts;
+        void aggregateStore.saveTrailsSnapshot(trailStore.exportSnapshot(outcome.ts));
+      }
       await heatmap.ingestFrame(allAircraft, outcome.ts);
 
       const fullPatches = store.getSnapshotPatches();

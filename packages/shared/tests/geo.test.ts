@@ -7,6 +7,7 @@ import {
   haversineNm,
   heatmapCellForCoord,
   initialBearingDeg,
+  interpolateGreatCircle,
   isInsideBbox,
   REGION_BBOX,
   shortestAngleDeltaDeg,
@@ -84,6 +85,17 @@ describe('geo helpers', () => {
     const center = coordForHeatmapCell(key);
     expect(center).toEqual({ lat: 27.85, lon: 34.15 });
     expect(coordForHeatmapCell('invalid')).toBeNull();
+  });
+
+  it('interpolates accurately along a great-circle arc', () => {
+    const mid = interpolateGreatCircle(30.1219, 31.4056, 41.2753, 28.7519, 0.5);
+    const total = haversineNm(30.1219, 31.4056, 41.2753, 28.7519);
+    const half1 = haversineNm(30.1219, 31.4056, mid.lat, mid.lon);
+    const half2 = haversineNm(mid.lat, mid.lon, 41.2753, 28.7519);
+    expect(half1).toBeCloseTo(total / 2, 1);
+    expect(half2).toBeCloseTo(total / 2, 1);
+    expect(interpolateGreatCircle(30, 31, 41, 29, 0)).toEqual({ lat: 30, lon: 31 });
+    expect(interpolateGreatCircle(30, 31, 41, 29, 1)).toEqual({ lat: 41, lon: 29 });
   });
 
   it('checks bbox membership accurately', () => {

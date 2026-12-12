@@ -127,6 +127,110 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     await expect(page.getByText(/1 tracked/i)).toBeVisible();
   });
 
+  test('homepage 3-second intro animates 20 planes, desktop scroll snaps cleanly without double-skipping, and Corridors holds smooth FPS', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    await page.waitForSelector('canvas', { timeout: 15_000 });
+
+    // Wait for intro animation to begin with 20 selected real flights
+    await page.waitForFunction(
+      () => {
+        const w = window as unknown as {
+          __BLIP_INTRO__?: { phase: string; introCount: number; renderedCount: number };
+        };
+        return w.__BLIP_INTRO__ && (w.__BLIP_INTRO__.phase === 'running' || w.__BLIP_INTRO__.phase === 'done');
+      },
+      null,
+      { timeout: 15_000 },
+    );
+
+    const midIntro = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __BLIP_INTRO__?: { phase: string; introCount: number; renderedCount: number };
+          }
+        ).__BLIP_INTRO__,
+    );
+    expect(midIntro?.introCount).toBe(20);
+
+    // Wait for 3-second intro to complete seamlessly into full live fleet
+    await page.waitForFunction(
+      () => {
+        const w = window as unknown as {
+          __BLIP_INTRO__?: { phase: string; renderedCount: number };
+        };
+        return w.__BLIP_INTRO__?.phase === 'done' && w.__BLIP_INTRO__.renderedCount > 20;
+      },
+      null,
+      { timeout: 10_000 },
+    );
+
+    // Position mouse inside the left editorial story scroll container
+    const story = page.locator('.editorial-story');
+    const box = await story.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) throw new Error('Expected .editorial-story bounding box');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+    // Fire rapid wheel momentum ticks — cooldown must snap ONLY 1 chapter (now -> airports, never skipping to corridors)
+    await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(80);
+    await page.mouse.wheel(0, 120);
+    await expect(page.getByRole('button', { name: /Jump to The airports/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+      { timeout: 4000 },
+    );
+    await expect(page.locator('.map-caption-chip')).toContainText(/Terminal airspace/i);
+
+    // Wait past 650ms cooldown, scroll into Corridors chapter & verify smooth FPS + native heatmap fade
+    await page.waitForTimeout(750);
+    await page.mouse.wheel(0, 120);
+    await expect(page.getByRole('button', { name: /Jump to The corridors/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+      { timeout: 4000 },
+    );
+    await expect(page.locator('.map-caption-chip')).toContainText(/24-hour observed ADS-B corridor density/i);
+    await page.waitForTimeout(1300);
+
+    const corridorsFps = await page.evaluate(
+      () => (window as unknown as { __BLIP_FPS__?: { fps: number } }).__BLIP_FPS__?.fps ?? 0,
+    );
+    expect(corridorsFps).toBeGreaterThan(10);
+
+    // Scroll to Architecture chapter, then once more to reach SiteFooter cleanly
+    await page.waitForTimeout(750);
+    await page.mouse.wheel(0, 120);
+    await expect(page.getByRole('button', { name: /Jump to Architecture/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+      { timeout: 4000 },
+    );
+
+    await page.waitForTimeout(750);
+    await page.mouse.wheel(0, 160);
+    await expect(page.locator('footer.site-footer')).toBeInViewport({ timeout: 4000 });
+
+    // Scrolling up from footer lands cleanly back on Architecture, and rail dot jumps back to Right now
+    await page.waitForTimeout(750);
+    await page.mouse.wheel(0, -160);
+    await expect(page.getByRole('button', { name: /Jump to Architecture/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+    await page.getByRole('button', { name: /Jump to Right now/i }).click();
+    await expect(page.getByRole('button', { name: /Jump to Right now/i })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+
+    await assertNoSeriousA11yViolations(page);
+  });
+
   test('honors prefers-reduced-motion and renders without horizontal overflow at 375px mobile width', async ({
     page,
   }) => {
@@ -141,5 +245,15 @@ test.describe('Blip end-to-end flows and accessibility', () => {
       );
       expect(overflow, `Horizontal overflow detected on ${routePath} at 375px`).toBe(false);
     }
+
+    // Verify reduced-motion skips homepage intro immediately
+    await page.goto('/');
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __BLIP_INTRO__?: { phase: string } }).__BLIP_INTRO__?.phase ===
+        'done',
+      null,
+      { timeout: 10_000 },
+    );
   });
 });

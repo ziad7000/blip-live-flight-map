@@ -83,6 +83,61 @@ export function destinationPoint(
   };
 }
 
+/**
+ * Spherical linear interpolation (slerp) along the shortest great-circle arc
+ * between (lat1, lon1) and (lat2, lon2) for fraction in [0, 1].
+ */
+export function interpolateGreatCircle(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number,
+  fraction: number,
+): { lat: number; lon: number } {
+  const f = clamp(fraction, 0, 1);
+  if (f <= 0) return { lat: lat1, lon: lon1 };
+  if (f >= 1) return { lat: lat2, lon: lon2 };
+
+  const phi1 = lat1 * DEG_TO_RAD;
+  const lambda1 = lon1 * DEG_TO_RAD;
+  const phi2 = lat2 * DEG_TO_RAD;
+  const lambda2 = lon2 * DEG_TO_RAD;
+
+  const cosPhi1 = Math.cos(phi1);
+  const cosPhi2 = Math.cos(phi2);
+
+  const x1 = cosPhi1 * Math.cos(lambda1);
+  const y1 = cosPhi1 * Math.sin(lambda1);
+  const z1 = Math.sin(phi1);
+
+  const x2 = cosPhi2 * Math.cos(lambda2);
+  const y2 = cosPhi2 * Math.sin(lambda2);
+  const z2 = Math.sin(phi2);
+
+  const dot = clamp(x1 * x2 + y1 * y2 + z1 * z2, -1, 1);
+  const omega = Math.acos(dot);
+
+  if (omega < 1e-6) {
+    return {
+      lat: lat1 + (lat2 - lat1) * f,
+      lon: lon1 + (lon2 - lon1) * f,
+    };
+  }
+
+  const sinOmega = Math.sin(omega);
+  const a = Math.sin((1 - f) * omega) / sinOmega;
+  const b = Math.sin(f * omega) / sinOmega;
+
+  const x = a * x1 + b * x2;
+  const y = a * y1 + b * y2;
+  const z = a * z1 + b * z2;
+
+  return {
+    lat: Math.atan2(z, Math.sqrt(x * x + y * y)) * RAD_TO_DEG,
+    lon: Math.atan2(y, x) * RAD_TO_DEG,
+  };
+}
+
 export interface DeadReckonInput {
   readonly lat: number;
   readonly lon: number;
