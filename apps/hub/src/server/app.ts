@@ -19,11 +19,15 @@ import { PollLoop } from '../sources/poll-loop.js';
 import { SourceManager, type PollOutcome } from '../sources/source-manager.js';
 import { AircraftStore } from '../state/aircraft-store.js';
 import { DeltaEngine } from '../state/delta-engine.js';
+import { ReplayBuffer } from '../state/replay-buffer.js';
+import { TrailStore } from '../state/trail-store.js';
+import { HeatmapAggregator } from '../stats/heatmap-grid.js';
 import { InsightsEngine } from '../stats/insights-engine.js';
 import {
   RedisOrMemoryAggregateStore,
   type AggregateStore,
 } from '../stats/redis-store.js';
+import { renderLiveStatusBadgeSvg } from './badge.js';
 import { HubMetricsCollector } from './metrics.js';
 import { HubWsServer } from './ws-server.js';
 
@@ -44,6 +48,9 @@ export interface HubInstance {
   readonly config: HubConfig;
   readonly store: AircraftStore;
   readonly deltaEngine: DeltaEngine;
+  readonly trailStore: TrailStore;
+  readonly replayBuffer: ReplayBuffer;
+  readonly heatmap: HeatmapAggregator;
   readonly metrics: HubMetricsCollector;
   readonly insights: InsightsEngine;
   readonly aggregateStore: AggregateStore;
@@ -97,10 +104,13 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
 
   const store = new AircraftStore();
   const deltaEngine = new DeltaEngine();
+  const trailStore = new TrailStore();
+  const replayBuffer = new ReplayBuffer();
   const metrics = new HubMetricsCollector();
   const aggregateStore =
     options.aggregateStore ?? new RedisOrMemoryAggregateStore(config.redisUrl || undefined);
   const insights = new InsightsEngine(aggregateStore, metrics.getStartedAtMs());
+  const heatmap = new HeatmapAggregator(aggregateStore);
 
   const sourceManager =
     options.sourceManager ??
@@ -236,8 +246,11 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
         Math.round(3_600_000 / Math.max(2000, pollLoopRef?.getCurrentIntervalMs() ?? config.activePollIntervalMs)),
       );
       await insights.ingestFrame(allAircraft, ingest.removed, expectedPollsPerHour, outcome.ts);
+      trailStore.recordBatch(allAircraft, ingest.removed, outcome.ts);
+      await heatmap.ingestFrame(allAircraft, outcome.ts);
 
       const fullPatches = store.getSnapshotPatches();
+      replayBuffer.maybeCapture(fullPatches, outcome.ts);
       const delta = deltaEngine.buildDelta(
         ingest.upserts,
         ingest.removed,
@@ -313,6 +326,44 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       firstSeenAt: entry.firstSeenAt,
       emergencyLabel,
     };
+  });
+
+  app.get<{ Params: { hex: string } }>('/api/aircraft/:hex/trail', async (req, reply) => {
+    const hex = req.params.hex.trim().toUpperCase();
+    const points = trailStore.getTrail(hex);
+    if (points.length === 0 && !store.get(hex)) {
+      reply.code(404);
+      return { error: { code: 'NOT_FOUND', message: 'Trail not found for aircraft' } };
+    }
+    reply.header('Cache-Control', 'public, max-age=5');
+    return { hex, points };
+  });
+
+  app.get<{ Querystring: { hours?: string } }>('/api/heatmap', async (req, reply) => {
+    const hoursRaw = Number(req.query.hours ?? 24);
+    const hours = Number.isFinite(hoursRaw) ? Math.min(48, Math.max(1, Math.round(hoursRaw))) : 24;
+    reply.header('Cache-Control', 'public, max-age=30');
+    return heatmap.getHeatmap(hours);
+  });
+
+  app.get<{ Querystring: { from?: string; to?: string } }>('/api/replay', async (req, reply) => {
+    const fromMs = req.query.from !== undefined ? Number(req.query.from) : undefined;
+    const toMs = req.query.to !== undefined ? Number(req.query.to) : undefined;
+    reply.header('Cache-Control', 'no-store');
+    return replayBuffer.getReplay(
+      fromMs !== undefined && Number.isFinite(fromMs) ? fromMs : undefined,
+      toMs !== undefined && Number.isFinite(toMs) ? toMs : undefined,
+    );
+  });
+
+  app.get('/api/badge.svg', async (_req, reply) => {
+    reply.header('Content-Type', 'image/svg+xml; charset=utf-8');
+    reply.header('Cache-Control', 'public, max-age=30');
+    return renderLiveStatusBadgeSvg({
+      aircraftCount: store.size(),
+      degraded,
+      demoMode: config.demoMode,
+    });
   });
 
   app.get('/api/airports', async (_req, reply) => {
@@ -409,6 +460,9 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
     config,
     store,
     deltaEngine,
+    trailStore,
+    replayBuffer,
+    heatmap,
     metrics,
     insights,
     aggregateStore,
