@@ -247,20 +247,45 @@ p {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 1.125rem;
-  letter-spacing: -0.02em;
+  flex-shrink: 0;
 }
 
 .brand-blip {
   position: relative;
   width: 24px;
   height: 24px;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--accent);
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+
+.brand-byline {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.05;
+  color: var(--accent);
+  white-space: nowrap;
 }
 
 .site-nav {
@@ -303,26 +328,35 @@ p {
 
 @media (max-width: 640px) {
   .site-header {
-    padding: 0 12px;
-    gap: 8px;
+    padding: 0 10px;
+    gap: 6px;
   }
   .site-brand {
     gap: 6px;
-    font-size: 1rem;
+  }
+  .brand-blip {
+    width: 20px;
+    height: 20px;
+  }
+  .brand-name {
+    font-size: 0.96rem;
+  }
+  .brand-byline {
+    font-size: 0.6rem;
   }
   .site-nav {
-    gap: 2px;
+    gap: 1px;
   }
   .nav-link {
-    padding: 0 7px;
-    font-size: 0.8125rem;
+    padding: 0 5px;
+    font-size: 0.78rem;
   }
   .header-right .status-detail,
   .header-right .status-label {
     display: none;
   }
   .header-right .status-pill {
-    padding: 4px 8px;
+    padding: 4px 7px;
     gap: 0;
   }
 }

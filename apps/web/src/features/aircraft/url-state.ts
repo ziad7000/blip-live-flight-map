@@ -18,7 +18,6 @@ export interface ExploreUrlState {
   readonly selectedHex: string | null;
   readonly filters: ExploreFilters;
   readonly showHeatmap: boolean;
-  readonly showTerminator: boolean;
   readonly enable3D: boolean;
   readonly showReplay: boolean;
   readonly showList: boolean;
@@ -64,7 +63,6 @@ export function parseExploreUrlState(params: URLSearchParams): ExploreUrlState {
       query: params.get('q')?.trim() ?? '',
     },
     showHeatmap: params.get('heatmap') === '1',
-    showTerminator: params.get('term') !== '0',
     enable3D: params.get('mode3d') === '1',
     showReplay: params.get('replay') === '1',
     showList: params.get('list') === '1',
@@ -85,7 +83,6 @@ export function serializeExploreUrlState(state: ExploreUrlState): string {
   if (state.filters.phase !== 'all') params.set('state', state.filters.phase);
   if (state.filters.query) params.set('q', state.filters.query);
   if (state.showHeatmap) params.set('heatmap', '1');
-  if (!state.showTerminator) params.set('term', '0');
   if (state.enable3D) params.set('mode3d', '1');
   if (state.showReplay) params.set('replay', '1');
   if (state.showList) params.set('list', '1');

@@ -31,11 +31,15 @@ export function SiteHeader({
 
   return (
     <header className="site-header">
-      <Link href="/" className="site-brand" aria-label="Blip home">
+      <Link href="/" className="site-brand">
         <span className="brand-blip" aria-hidden="true">
-          <Icon name="blip" size={22} />
+          <Icon name="blip" size={24} />
         </span>
-        <span>Blip</span>
+        <span className="brand-text">
+          <span className="brand-name">Blip</span>
+          <span className="sr-only"> </span>
+          <span className="brand-byline">by Ziad Islam</span>
+        </span>
       </Link>
 
       <nav className="site-nav" aria-label="Primary navigation">

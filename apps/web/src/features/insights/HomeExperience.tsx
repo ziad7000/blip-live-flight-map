@@ -599,7 +599,7 @@ export function HomeExperience() {
             showPlanes={activeChapter !== 'corridors'}
             showHeatmap={activeChapter === 'corridors'}
             heatmapCells={heatmapCells}
-            showTerminator={true}
+            showTerminator={false}
             highlightAirportCode={activeChapter === 'airports' ? selectedAirport : null}
             showAltitudeLegend={activeChapter !== 'corridors'}
           />

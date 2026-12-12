@@ -45,7 +45,6 @@ describe('Explore URL state & filters', () => {
         query: 'THY',
       },
       showHeatmap: true,
-      showTerminator: false,
       enable3D: true,
       showReplay: false,
       showList: true,
@@ -60,7 +59,6 @@ describe('Explore URL state & filters', () => {
     expect(parsed.filters.airline).toBe('Turkish Airlines');
     expect(parsed.filters.phase).toBe('airborne');
     expect(parsed.showHeatmap).toBe(true);
-    expect(parsed.showTerminator).toBe(false);
     expect(parsed.enable3D).toBe(true);
     expect(parsed.showList).toBe(true);
     expect(countActiveFilters(parsed.filters)).toBe(5);

@@ -115,7 +115,7 @@ export function FlightMap({
   showPlanes = true,
   showHeatmap = false,
   heatmapCells = [],
-  showTerminator = true,
+  showTerminator = false,
   enable3D = false,
   highlightAirportCode = null,
   showAltitudeLegend = false,
@@ -533,7 +533,10 @@ export function FlightMap({
               const [r, g, b] = altitudeToRgb(d.altBaroFt, d.onGround, d.isEmergency);
               // Subtle sunlit altitude lift for high-altitude daylight aircraft
               const sunlitBoost =
-                !d.isEmergency && !d.onGround && (d.altBaroFt ?? 0) > 25000 && isDaylightAt(d.lat, d.lon, nowDate)
+                !d.isEmergency &&
+                !d.onGround &&
+                (d.altBaroFt ?? 0) > 25000 &&
+                (!showTerminator || isDaylightAt(d.lat, d.lon, nowDate))
                   ? 16
                   : 0;
               const alpha = d.isStale ? 115 : d.hex === props.selectedHex ? 255 : 238;

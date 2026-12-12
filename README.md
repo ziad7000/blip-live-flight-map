@@ -5,6 +5,7 @@
 [![CI](https://github.com/ziad7000/blip-live-flight-map/actions/workflows/ci.yml/badge.svg)](https://github.com/ziad7000/blip-live-flight-map/actions/workflows/ci.yml)
 [![Playwright E2E](https://github.com/ziad7000/blip-live-flight-map/actions/workflows/e2e.yml/badge.svg)](https://github.com/ziad7000/blip-live-flight-map/actions/workflows/e2e.yml)
 [![Live App](https://img.shields.io/badge/Live-blip--byziad.vercel.app-E5993E?logo=vercel&logoColor=white)](https://blip-byziad.vercel.app)
+[![Live Radar](https://blip-hub.onrender.com/api/badge.svg)](https://blip-byziad.vercel.app/explore)
 ![Node.js](https://img.shields.io/badge/Node.js-22_LTS-339933?logo=node.js&logoColor=white)
 ![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=next.js&logoColor=white)
@@ -17,23 +18,22 @@
 
 ## Live Deployment
 
-- **Live Web App:** [https://blip-byziad.vercel.app](https://blip-byziad.vercel.app)
+- **Live Web App (Vercel):** [https://blip-byziad.vercel.app](https://blip-byziad.vercel.app)
+- **Live WebSocket & REST Hub (Render + Upstash Redis):** [https://blip-hub.onrender.com/api/health](https://blip-hub.onrender.com/api/health)
 - **Full-Screen Live Explorer:** [https://blip-byziad.vercel.app/explore](https://blip-byziad.vercel.app/explore)
 - **Airport Boards:** [Istanbul (`IST`)](https://blip-byziad.vercel.app/airport/IST) · [Athens (`ATH`)](https://blip-byziad.vercel.app/airport/ATH) · [Dubai (`DXB`)](https://blip-byziad.vercel.app/airport/DXB) · [Cairo (`CAI`)](https://blip-byziad.vercel.app/airport/CAI)
 - **Hub Telemetry Dashboard:** [https://blip-byziad.vercel.app/status](https://blip-byziad.vercel.app/status)
 - **Vercel CDN Fallback Endpoint:** [https://blip-byziad.vercel.app/api/fallback/snapshot](https://blip-byziad.vercel.app/api/fallback/snapshot)
 
-> **Sleep-tolerant architecture:** The Next.js frontend runs on **Vercel Hobby** while the stateful WebSocket fan-out hub (`blip-hub`) deploys separately via [`render.yaml`](render.yaml) on **Render Free** backed by **Upstash Redis**. Whenever the hub is asleep or waking (~30–50 s cold start), Blip immediately activates its CDN-cached `/api/fallback/snapshot` route (`s-maxage=12`, `stale-while-revalidate=24`) and an authored *"Waking the radar"* progress banner so live aircraft stay smoothly animated at 60 fps and hand off seamlessly once the WebSocket opens.
+> **Sleep-tolerant architecture:** The Next.js frontend runs on **Vercel Hobby** while the stateful WebSocket fan-out hub (`blip-hub`) runs on **Render Free** via [`render.yaml`](render.yaml) backed by **Upstash Redis**. Whenever the hub is asleep or waking (~30–50 s cold start), Blip immediately activates its CDN-cached `/api/fallback/snapshot` route (`s-maxage=12`, `stale-while-revalidate=24`) and an authored *"Waking the radar"* progress banner so live aircraft stay smoothly animated at 60 fps and hand off seamlessly once the WebSocket opens.
 
 ---
 
-## Live Motion & Screenshots
-
-![Blip live radar animation showing real aircraft smoothly gliding over the Eastern Mediterranean and Istanbul at 60 fps](docs/screenshots/blip-live.gif)
+## Screenshots
 
 | Editorial Overview & Sticky Radar (`/`) | Live Explorer with Route Enrichment & Trail (`/explore`) |
 | --- | --- |
-| ![Editorial front page showing live Eastern Med, Egypt, and Gulf traffic with rolling counters](docs/screenshots/front-page.png) | ![Explorer showing live SSH to AMS flight detail card, fading trail, and dark obsidian controls](docs/screenshots/explorer.png) |
+| ![Editorial front page showing live Eastern Med, Egypt, and Gulf traffic with rolling counters](docs/screenshots/front-page.png) | ![Explorer showing live flight detail card, fading trail, and dark obsidian controls](docs/screenshots/explorer.png) |
 
 | Lazy-Loaded 3D Altitude Perspective (`/explore?mode3d=1`) | Airport Terminal Activity & Hourly Chart (`/airport/IST`) |
 | --- | --- |
@@ -66,7 +66,7 @@
 ### Frontend (`apps/web`)
 - **60 fps Zero-React-Render Interpolation Engine:** One `requestAnimationFrame` loop advances aircraft via spherical great-circle dead reckoning + vertical rate, smoothly cubic-blends new fixes over `450 ms` (wrapping headings across `355° → 005°`), caps extrapolation at `18 s` (marking stale tracks), and updates deck.gl directly outside React state.
 - **Editorial Scroll-Driven Overview (`/`):** Sticky living night-chart radar (`MapLibre GL` + keyless `OpenFreeMap` vector tiles) that flies between `IST`, `ATH`, `DXB`, and `CAI` and fades in the 24h corridor heatmap as you scroll.
-- **Accessible Full-Screen Explorer (`/explore`):** URL-synced shareable filters (altitude band, airline, emitter category, airborne/ground, free-text search), fading altitude-tinted trails, **"Follow flight"** camera lock, lazy-loaded **3D altitude view** with vertical drop-lines, astronomical day/night solar terminator, display-only emergency squawk (`7500`/`7600`/`7700`) highlights, live session records strip, and a keyboard-accessible live flight list with full parity to the WebGL canvas.
+- **Accessible Full-Screen Explorer (`/explore`):** URL-synced shareable filters (altitude band, airline, emitter category, airborne/ground, free-text search), fading altitude-tinted trails, **"Follow flight"** camera lock, lazy-loaded **3D altitude view** with vertical drop-lines, display-only emergency squawk (`7500`/`7600`/`7700`) highlights, live session records strip, and a keyboard-accessible live flight list with full parity to the WebGL canvas.
 
 ---
 

@@ -80,7 +80,6 @@ export function ExploreWorkspace() {
   const [selectedHex, setSelectedHex] = useState<string | null>(initialState.selectedHex);
   const [followHex, setFollowHex] = useState<string | null>(null);
   const [showHeatmap, setShowHeatmap] = useState(initialState.showHeatmap);
-  const [showTerminator, setShowTerminator] = useState(initialState.showTerminator);
   const [enable3D, setEnable3D] = useState(initialState.enable3D);
   const [showReplay, setShowReplay] = useState(initialState.showReplay);
   const [showList, setShowList] = useState(initialState.showList);
@@ -123,7 +122,6 @@ export function ExploreWorkspace() {
       filters: ExploreFilters;
       selectedHex: string | null;
       showHeatmap: boolean;
-      showTerminator: boolean;
       enable3D: boolean;
       showReplay: boolean;
       showList: boolean;
@@ -135,7 +133,6 @@ export function ExploreWorkspace() {
         selectedHex: overrides?.selectedHex !== undefined ? overrides.selectedHex : selectedHex,
         filters: overrides?.filters ?? filters,
         showHeatmap: overrides?.showHeatmap ?? showHeatmap,
-        showTerminator: overrides?.showTerminator ?? showTerminator,
         enable3D: overrides?.enable3D ?? enable3D,
         showReplay: overrides?.showReplay ?? showReplay,
         showList: overrides?.showList ?? showList,
@@ -143,7 +140,7 @@ export function ExploreWorkspace() {
       const href = nextQuery ? `/explore?${nextQuery}` : '/explore';
       window.history.replaceState(null, '', href);
     },
-    [enable3D, filters, selectedHex, showHeatmap, showList, showReplay, showTerminator],
+    [enable3D, filters, selectedHex, showHeatmap, showList, showReplay],
   );
 
   useEffect(() => {
@@ -344,16 +341,6 @@ export function ExploreWorkspace() {
 
             <button
               type="button"
-              className={showTerminator ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
-              onClick={() => setShowTerminator((v) => !v)}
-              aria-pressed={showTerminator}
-            >
-              <Icon name="sun-moon" size={15} />
-              <span>Day/Night</span>
-            </button>
-
-            <button
-              type="button"
               className={enable3D ? 'btn btn-active btn-sm' : 'btn btn-ghost btn-sm'}
               onClick={() => setEnable3D((v) => !v)}
               aria-pressed={enable3D}
@@ -475,7 +462,7 @@ export function ExploreWorkspace() {
             trailPoints={trailPoints}
             showHeatmap={showHeatmap}
             heatmapCells={heatmapCells}
-            showTerminator={showTerminator}
+            showTerminator={false}
             enable3D={enable3D}
             showAltitudeLegend={!showReplay}
             activeAltBand={filters.alt}
