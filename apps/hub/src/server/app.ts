@@ -5,7 +5,6 @@ import {
   AIRPORTS,
   createEmptyDiscardCounts,
   EMERGENCY_SQUAWKS,
-  type AirportSummary,
   type HealthResponse,
   type LiveStatsPayload,
   type MetricsResponse,
@@ -15,10 +14,16 @@ import {
 import Fastify, { type FastifyInstance } from 'fastify';
 import { loadConfig, type HubConfig } from '../config.js';
 import { DemoFixturePoller } from '../demo/demo-poller.js';
+import { AdsbdbEnrichmentClient } from '../enrich/adsbdb-client.js';
 import { PollLoop } from '../sources/poll-loop.js';
 import { SourceManager, type PollOutcome } from '../sources/source-manager.js';
 import { AircraftStore } from '../state/aircraft-store.js';
 import { DeltaEngine } from '../state/delta-engine.js';
+import { InsightsEngine } from '../stats/insights-engine.js';
+import {
+  RedisOrMemoryAggregateStore,
+  type AggregateStore,
+} from '../stats/redis-store.js';
 import { HubMetricsCollector } from './metrics.js';
 import { HubWsServer } from './ws-server.js';
 
@@ -26,9 +31,12 @@ export interface HubServerOptions {
   readonly config?: Partial<HubConfig>;
   readonly sourceManager?: SourceManager;
   readonly demoPoller?: DemoFixturePoller;
+  readonly aggregateStore?: AggregateStore;
+  readonly enrichmentClient?: AdsbdbEnrichmentClient;
   readonly autoStartPollLoop?: boolean;
   readonly allowMissingOrigin?: boolean;
   readonly perMessageDeflate?: boolean;
+  readonly enableEnrichment?: boolean;
 }
 
 export interface HubInstance {
@@ -37,6 +45,9 @@ export interface HubInstance {
   readonly store: AircraftStore;
   readonly deltaEngine: DeltaEngine;
   readonly metrics: HubMetricsCollector;
+  readonly insights: InsightsEngine;
+  readonly aggregateStore: AggregateStore;
+  readonly enrichment: AdsbdbEnrichmentClient;
   readonly wsServer: HubWsServer;
   readonly pollLoop: PollLoop;
   readonly triggerPollNow: () => Promise<PollOutcome>;
@@ -77,7 +88,6 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
     methods: ['GET', 'OPTIONS'],
   });
 
-  // Security headers on every HTTP response
   app.addHook('onSend', async (_req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -88,6 +98,9 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
   const store = new AircraftStore();
   const deltaEngine = new DeltaEngine();
   const metrics = new HubMetricsCollector();
+  const aggregateStore =
+    options.aggregateStore ?? new RedisOrMemoryAggregateStore(config.redisUrl || undefined);
+  const insights = new InsightsEngine(aggregateStore, metrics.getStartedAtMs());
 
   const sourceManager =
     options.sourceManager ??
@@ -105,20 +118,43 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
   let lastSuccessAt: number | null = null;
   let lastStatsBroadcastMs = 0;
 
-  const buildAirportSummaries = (): AirportSummary[] =>
-    AIRPORTS.filter((a) => a.featured).map((ap) => ({
-      icao: ap.icao,
-      iata: ap.iata,
-      name: ap.name,
-      city: ap.city,
-      country: ap.country,
-      coverageQuality: ap.coverageQuality,
-      arrivalsLastHour: 0,
-      departuresLastHour: 0,
-      approachingCount: 0,
-      nearbyAirborne: 0,
-      onGroundCount: 0,
-    }));
+  let wsServerRef: HubWsServer | null = null;
+
+  const enrichment =
+    options.enrichmentClient ??
+    new AdsbdbEnrichmentClient({
+      enabled: options.enableEnrichment ?? (!config.demoMode && config.nodeEnv !== 'test'),
+      userAgent: config.userAgent,
+      onRouteResolved: (callsign, route) => {
+        // Attach discovered route to any currently tracked aircraft matching this callsign
+        const now = Date.now();
+        const patches = [];
+        for (const entry of store.getAll()) {
+          if (entry.aircraft.callsign?.toUpperCase() === callsign) {
+            const patch = store.applyRouteEnrichment(
+              entry.aircraft.hex,
+              route.originIata,
+              route.destIata,
+              route.airlineName,
+              now,
+            );
+            if (patch) patches.push(patch);
+          }
+        }
+        if (patches.length > 0 && wsServerRef) {
+          const delta = deltaEngine.buildDelta(
+            patches,
+            [],
+            store.getSnapshotPatches(),
+            activeSource,
+            degraded,
+            config.demoMode,
+            now,
+          );
+          if (delta) wsServerRef.broadcastDelta(delta.payload, delta.serialized);
+        }
+      },
+    });
 
   const buildStatusPayload = (): WsStatusPayload => ({
     t: 'status',
@@ -133,11 +169,12 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
 
   const buildStatsPayload = (): LiveStatsPayload => {
     const summary = store.computeLiveSummary();
+    const allAircraft = store.getAll().map((e) => e.aircraft);
     return {
       t: 'stats',
       ts: Date.now(),
       ...summary,
-      airports: buildAirportSummaries(),
+      airports: insights.buildFeaturedSummaries(allAircraft),
     };
   };
 
@@ -169,6 +206,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       pollLoopRef?.notifyClientConnected();
     },
   });
+  wsServerRef = wsServer;
 
   const triggerPollNow = async (): Promise<PollOutcome> => {
     const outcome = demoPoller
@@ -184,6 +222,21 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
     if (outcome.ok) {
       lastSuccessAt = outcome.ts;
       const ingest = store.ingest(outcome.aircraft, outcome.ts);
+      const allAircraft = store.getAll().map((e) => e.aircraft);
+
+      // Enqueue missing routes for asynchronous, rate-limited adsbdb enrichment
+      for (const ac of allAircraft) {
+        if (ac.callsign && !ac.originIata && !ac.destIata) {
+          enrichment.enqueue(ac.callsign);
+        }
+      }
+
+      const expectedPollsPerHour = Math.max(
+        1,
+        Math.round(3_600_000 / Math.max(2000, pollLoopRef?.getCurrentIntervalMs() ?? config.activePollIntervalMs)),
+      );
+      await insights.ingestFrame(allAircraft, ingest.removed, expectedPollsPerHour, outcome.ts);
+
       const fullPatches = store.getSnapshotPatches();
       const delta = deltaEngine.buildDelta(
         ingest.upserts,
@@ -250,13 +303,42 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
     }
     const sq = entry.aircraft.squawk;
     const emergencyLabel = sq && sq in EMERGENCY_SQUAWKS ? (EMERGENCY_SQUAWKS[sq] ?? null) : null;
+    const route = enrichment.getCachedRoute(entry.aircraft.callsign) ?? null;
+    if (route === null && entry.aircraft.callsign) {
+      enrichment.enqueue(entry.aircraft.callsign);
+    }
     return {
       aircraft: entry.aircraft,
-      route: null,
+      route,
       firstSeenAt: entry.firstSeenAt,
       emergencyLabel,
     };
   });
+
+  app.get('/api/airports', async (_req, reply) => {
+    reply.header('Cache-Control', 'public, max-age=10');
+    const allAircraft = store.getAll().map((e) => e.aircraft);
+    return {
+      airports: AIRPORTS,
+      summaries: insights.buildFeaturedSummaries(allAircraft),
+    };
+  });
+
+  app.get<{ Params: { icao: string }; Querystring: { hours?: string } }>(
+    '/api/airports/:icao/stats',
+    async (req, reply) => {
+      const hoursRaw = Number(req.query.hours ?? 24);
+      const hours = Number.isFinite(hoursRaw) ? Math.min(48, Math.max(1, Math.round(hoursRaw))) : 24;
+      const allAircraft = store.getAll().map((e) => e.aircraft);
+      const stats = await insights.getAirportStats(req.params.icao, allAircraft, hours);
+      if (!stats) {
+        reply.code(404);
+        return { error: { code: 'AIRPORT_NOT_FOUND', message: 'Unknown airport code' } };
+      }
+      reply.header('Cache-Control', 'public, max-age=10');
+      return stats;
+    },
+  );
 
   app.get('/api/health', async (_req, reply) => {
     const status: HealthResponse['status'] =
@@ -268,7 +350,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       activeSource,
       degraded,
       demoMode: config.demoMode,
-      redisConnected: false,
+      redisConnected: aggregateStore.isRedisConnected(),
       aircraftCount: store.size(),
       connectedClients: wsServer.getClientCount(),
       lastSuccessAt,
@@ -288,7 +370,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       demoMode: config.demoMode,
       activeSource,
       degraded,
-      redisConnected: false,
+      redisConnected: aggregateStore.isRedisConnected(),
       pollMode: pollLoop.getMode(),
       pollIntervalMs: pollLoop.getCurrentIntervalMs(),
       connectedClients: wsServer.getClientCount(),
@@ -304,14 +386,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
         reductionPct: wire.reductionPct,
         bytesSentLastMin: metrics.getBytesSentLastMin(),
       },
-      enrichment: {
-        queueDepth: 0,
-        cacheHits: 0,
-        cacheMisses: 0,
-        lookupsSucceeded: 0,
-        lookupsNotFound: 0,
-        rateLimitedCount: 0,
-      },
+      enrichment: enrichment.getMetrics(),
       memoryMb: metrics.getMemoryMb(),
     };
     return body;
@@ -323,7 +398,9 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
 
   const shutdown = async (): Promise<void> => {
     pollLoop.stop();
+    enrichment.stop();
     await wsServer.closeAll();
+    await aggregateStore.close();
     await app.close();
   };
 
@@ -333,6 +410,9 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
     store,
     deltaEngine,
     metrics,
+    insights,
+    aggregateStore,
+    enrichment,
     wsServer,
     pollLoop,
     triggerPollNow,

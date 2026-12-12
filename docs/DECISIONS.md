@@ -49,3 +49,26 @@ This document captures non-obvious engineering trade-offs made while building **
 - **Trade-offs:**
   - *Pros:* Human-inspectable JSON with strict shared Zod boundary validation; typically `55–75%` smaller than full snapshots even before `permessage-deflate` compression; O(1) JSON serialization cost across 1,000+ viewers; zero live-state DB bottleneck.
   - *Cons:* Live aircraft state resets on hub restart, mitigated cleanly because the hub rebuilds the entire airspace on its first poll cycle (~6s) while clients fall back to `/api/fallback/snapshot`.
+
+---
+
+## ADR-005: In-Process Geospatial Math + Lightweight Redis (No Postgres/PostGIS)
+
+- **Context:** Computing airport proximity zones, inbound approach alignment, great-circle distances, and `0.1°` corridor grid cells could use Postgres + PostGIS, or run directly in Node.js with a thin Redis layer for persistence across restarts.
+- **Decision:** Perform all geospatial computations in-process using unit-tested spherical geometry helpers (`@blip/shared/geo`) over our 200–400 live aircraft and 13 configured airports (~`5,000` trivial arithmetic ops per 8s poll cycle, `< 1 ms` CPU). Persist only compact rolling aggregates in Upstash Redis free tier: 48h TTL airport hourly hashes (`blip:ap:{icao}:{YYYYMMDDHH}`), 48h TTL route origin/dest counters, and 25h TTL sparse `0.1°` heatmap hashes (`blip:hm:{YYYYMMDDHH}`). Degrade cleanly to in-memory shadow maps if Redis is unavailable.
+- **Trade-offs:**
+  - *Pros:* Zero database schema migrations or PostGIS operational footprint; fits effortlessly inside Upstash's free tier (~a few hundred KB total); survives Render restarts while remaining sleep-tolerant.
+  - *Cons:* No multi-month historical flight SQL queries (explicitly out of scope for Blip's rolling 24–48h live intelligence window).
+
+---
+
+## ADR-006: Arrival/Departure Detection Heuristic, Hysteresis & Known Blind Spots
+
+- **Context:** Raw ADS-B position streams do not emit explicit "landed" or "departed" events; telemetry contains barometric jitter, missing surface transponders, go-arounds, and receiver horizon drop-offs.
+- **Decision:** Track each aircraft across poll cycles (`ArrivalDepartureDetector`) requiring a minimum of `3` observations before classifying events:
+  - **Arrival:** previously observed airborne (`≥ 1,500 ft AGL`) inside the airport zone, then either transitions to `onGround === true`, slows below `75 kt` under `850 ft AGL`, or disappears from tracking while descending (`≤ -200 fpm`) below `1,200 ft AGL` within `6 NM` of the airport (catching low-altitude receiver horizon drop-offs without miscounting cruise dropouts).
+  - **Departure:** first seen on-ground or `< 1,000 ft AGL` inside the airport zone, then climbs past `1,500 ft AGL` at `≥ 110 kt` with positive climb rate (`≥ +250 fpm`).
+  - **Hysteresis:** 20-minute cooldown per `(hex, airportIcao, eventType)` prevents go-arounds, touch-and-goes, and altitude flicker from double-counting.
+- **Known Blind Spots (communicated honestly in UI):**
+  - Airports with sparse terrestrial receivers (notably Cairo `CAI`, Hurghada `HRG`, and Sharm El Sheikh `SSH`) lose ADS-B contact above ~`18,000–22,000 ft`, so observed arrivals/departures will under-count true traffic; all counts are explicitly labelled **"observed"** alongside hourly **tracking coverage %** (`polls / expectedPolls`).
+  - Route enrichment (`adsbdb.com`) is strictly transient in-memory (`6h` positive / `1h` negative TTL) to respect non-redistribution terms; route origin/destination lists therefore report explicit **route coverage %**.

@@ -1,0 +1,82 @@
+{
+  "_comment": "Synthetic deterministic traces modeled from real Eastern Med / MENA ADS-B schemas for arrival/departure detector verification (landing, takeoff, go-around, touch-and-go, low-alt dropout vs cruise dropout).",
+  "landingIst": {
+    "description": "Clean approach and touchdown at Istanbul Airport (LTFM / IST, elev 325ft)",
+    "hex": "4BA101",
+    "callsign": "THY192",
+    "originIata": "LHR",
+    "frames": [
+      { "dtSec": 0, "lat": 41.48, "lon": 28.75, "altBaroFt": 4800, "gs": 210, "track": 180, "vr": -1200, "onGround": false },
+      { "dtSec": 30, "lat": 41.41, "lon": 28.75, "altBaroFt": 3200, "gs": 180, "track": 180, "vr": -900, "onGround": false },
+      { "dtSec": 60, "lat": 41.34, "lon": 28.75, "altBaroFt": 1600, "gs": 150, "track": 180, "vr": -750, "onGround": false },
+      { "dtSec": 90, "lat": 41.29, "lon": 28.75, "altBaroFt": 650, "gs": 135, "track": 180, "vr": -600, "onGround": false },
+      { "dtSec": 120, "lat": 41.275, "lon": 28.752, "altBaroFt": 325, "gs": 42, "track": 180, "vr": 0, "onGround": true },
+      { "dtSec": 150, "lat": 41.272, "lon": 28.752, "altBaroFt": 325, "gs": 14, "track": 180, "vr": 0, "onGround": true }
+    ]
+  },
+  "takeoffDxb": {
+    "description": "Clean departure from Dubai International (OMDB / DXB, elev 62ft)",
+    "hex": "896201",
+    "callsign": "UAE001",
+    "destIata": "LHR",
+    "frames": [
+      { "dtSec": 0, "lat": 25.253, "lon": 55.364, "altBaroFt": 0, "gs": 15, "track": 301, "vr": 0, "onGround": true },
+      { "dtSec": 20, "lat": 25.258, "lon": 55.352, "altBaroFt": 0, "gs": 110, "track": 301, "vr": 0, "onGround": true },
+      { "dtSec": 40, "lat": 25.272, "lon": 55.325, "altBaroFt": 850, "gs": 165, "track": 301, "vr": 2200, "onGround": false },
+      { "dtSec": 65, "lat": 25.295, "lon": 55.28, "altBaroFt": 2400, "gs": 210, "track": 301, "vr": 2400, "onGround": false },
+      { "dtSec": 95, "lat": 25.33, "lon": 55.22, "altBaroFt": 4600, "gs": 255, "track": 301, "vr": 2100, "onGround": false }
+    ]
+  },
+  "goAroundAth": {
+    "description": "Missed approach / go-around at Athens (LGAV / ATH) followed by landing 8 minutes later; must count exactly 1 arrival and 0 departures",
+    "hex": "46B301",
+    "callsign": "AEE602",
+    "originIata": "CDG",
+    "frames": [
+      { "dtSec": 0, "lat": 38.08, "lon": 23.94, "altBaroFt": 4500, "gs": 195, "track": 180, "vr": -1100, "onGround": false },
+      { "dtSec": 40, "lat": 38.01, "lon": 23.94, "altBaroFt": 2300, "gs": 160, "track": 180, "vr": -850, "onGround": false },
+      { "dtSec": 80, "lat": 37.95, "lon": 23.94, "altBaroFt": 950, "gs": 145, "track": 180, "vr": -400, "onGround": false },
+      { "dtSec": 110, "lat": 37.93, "lon": 23.94, "altBaroFt": 1350, "gs": 165, "track": 214, "vr": 1800, "onGround": false },
+      { "dtSec": 160, "lat": 37.88, "lon": 23.90, "altBaroFt": 3400, "gs": 200, "track": 214, "vr": 1500, "onGround": false },
+      { "dtSec": 360, "lat": 38.05, "lon": 23.95, "altBaroFt": 3100, "gs": 175, "track": 185, "vr": -900, "onGround": false },
+      { "dtSec": 420, "lat": 37.96, "lon": 23.945, "altBaroFt": 900, "gs": 140, "track": 185, "vr": -700, "onGround": false },
+      { "dtSec": 460, "lat": 37.936, "lon": 23.945, "altBaroFt": 308, "gs": 35, "track": 214, "vr": 0, "onGround": true }
+    ]
+  },
+  "touchAndGoIst": {
+    "description": "Training touch-and-go followed by circuit landing 6 minutes later; hysteresis cooldown ensures no double-count",
+    "hex": "4BA999",
+    "callsign": "THY99T",
+    "frames": [
+      { "dtSec": 0, "lat": 41.40, "lon": 28.75, "altBaroFt": 3000, "gs": 170, "track": 180, "vr": -800, "onGround": false },
+      { "dtSec": 30, "lat": 41.32, "lon": 28.75, "altBaroFt": 1500, "gs": 145, "track": 180, "vr": -700, "onGround": false },
+      { "dtSec": 60, "lat": 41.275, "lon": 28.752, "altBaroFt": 325, "gs": 68, "track": 180, "vr": 0, "onGround": true },
+      { "dtSec": 90, "lat": 41.24, "lon": 28.752, "altBaroFt": 1900, "gs": 155, "track": 180, "vr": 1500, "onGround": false },
+      { "dtSec": 360, "lat": 41.34, "lon": 28.75, "altBaroFt": 2200, "gs": 160, "track": 180, "vr": -850, "onGround": false },
+      { "dtSec": 410, "lat": 41.275, "lon": 28.752, "altBaroFt": 325, "gs": 30, "track": 180, "vr": 0, "onGround": true }
+    ]
+  },
+  "lowAltCoverageGapArr": {
+    "description": "Aircraft descends on final into ATH and vanishes below receiver horizon at 700ft AGL 2.5 NM from runway",
+    "hex": "46B777",
+    "callsign": "AEE777",
+    "originIata": "FCO",
+    "evictAfterLastFrame": true,
+    "frames": [
+      { "dtSec": 0, "lat": 38.07, "lon": 23.94, "altBaroFt": 4200, "gs": 190, "track": 180, "vr": -1000, "onGround": false },
+      { "dtSec": 30, "lat": 38.01, "lon": 23.94, "altBaroFt": 2400, "gs": 160, "track": 180, "vr": -850, "onGround": false },
+      { "dtSec": 60, "lat": 37.97, "lon": 23.945, "altBaroFt": 950, "gs": 135, "track": 180, "vr": -700, "onGround": false }
+    ]
+  },
+  "cruiseCoverageGap": {
+    "description": "Cruising aircraft at 35,000ft over Cairo vanishes from distant Mediterranean receiver; must count 0 arrivals",
+    "hex": "0101CC",
+    "callsign": "MSR777",
+    "evictAfterLastFrame": true,
+    "frames": [
+      { "dtSec": 0, "lat": 30.25, "lon": 31.40, "altBaroFt": 35000, "gs": 460, "track": 180, "vr": 0, "onGround": false },
+      { "dtSec": 30, "lat": 30.18, "lon": 31.40, "altBaroFt": 35000, "gs": 460, "track": 180, "vr": 0, "onGround": false },
+      { "dtSec": 60, "lat": 30.12, "lon": 31.40, "altBaroFt": 35000, "gs": 460, "track": 180, "vr": 0, "onGround": false }
+    ]
+  }
+}
