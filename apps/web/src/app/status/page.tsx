@@ -1,18 +1,11 @@
-import { SiteFooter } from '@/components/layout/SiteFooter';
-import { SiteHeader } from '@/components/layout/SiteHeader';
+import { StatusDashboard } from '@/features/insights/StatusDashboard';
 
 export const metadata = {
   title: 'Hub Status & Telemetry',
+  description:
+    'Live engineering telemetry from Blip WebSocket fan-out hub: connected viewers, upstream source health, broadcast latency, and delta wire compression.',
 };
 
 export default function StatusPage() {
-  return (
-    <>
-      <SiteHeader />
-      <main id="main-content" style={{ maxWidth: 1200, margin: '0 auto', padding: '48px 24px' }}>
-        <h1>Hub Status & Telemetry</h1>
-      </main>
-      <SiteFooter />
-    </>
-  );
+  return <StatusDashboard />;
 }

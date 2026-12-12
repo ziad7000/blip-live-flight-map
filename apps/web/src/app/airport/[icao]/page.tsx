@@ -1,10 +1,20 @@
 import { findAirportByCode } from '@blip/shared';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { SiteFooter } from '@/components/layout/SiteFooter';
-import { SiteHeader } from '@/components/layout/SiteHeader';
+import { AirportDetailView } from '@/features/insights/AirportDetailView';
 
 interface AirportPageProps {
   readonly params: Promise<{ icao: string }>;
+}
+
+export async function generateMetadata({ params }: AirportPageProps): Promise<Metadata> {
+  const { icao } = await params;
+  const airport = findAirportByCode(icao);
+  if (!airport) return { title: 'Airport Not Found' };
+  return {
+    title: `${airport.iata} (${airport.icao}) · ${airport.name}`,
+    description: `Live observed arrivals, departures, hourly charts, top origins, and approaching flights at ${airport.name} (${airport.iata}).`,
+  };
 }
 
 export default async function AirportPage({ params }: AirportPageProps) {
@@ -12,16 +22,5 @@ export default async function AirportPage({ params }: AirportPageProps) {
   const airport = findAirportByCode(icao);
   if (!airport) notFound();
 
-  return (
-    <>
-      <SiteHeader />
-      <main id="main-content" style={{ maxWidth: 1200, margin: '0 auto', padding: '48px 24px' }}>
-        <h1>
-          {airport.name} ({airport.iata})
-        </h1>
-        <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>{airport.coverageNote}</p>
-      </main>
-      <SiteFooter />
-    </>
-  );
+  return <AirportDetailView airport={airport} />;
 }
