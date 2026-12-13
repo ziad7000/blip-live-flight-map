@@ -31,17 +31,38 @@
 
 ## Screenshots
 
-| Editorial Overview & Sticky Radar (`/`) | Live Explorer with Route Progress, Altitude Sparkline & Flowing Arc (`/explore`) |
-| --- | --- |
-| ![Editorial front page showing 233 live Eastern Med, Egypt, and Gulf aircraft with chapter progress rail and live airline bars](docs/screenshots/front-page.png) | ![Explorer showing live flight inspector with route progress bar, self-drawing SVG altitude profile, sonar ping, and flowing amber arc to IST](docs/screenshots/explorer.png) |
-
-| Lazy-Loaded 3D Altitude Curtains & ATC Rings (`/explore?mode3d=1`) | Airport Radar Scope, ATC Range Rings & Hourly Chart (`/airport/IST`) |
-| --- | --- |
-| ![3D pitched airspace view over Istanbul with vertical altitude stems, translucent 3D altitude curtain, runway axes, and radar sweep](docs/screenshots/explorer-3d.png) | ![Istanbul Airport page showing ATC 10 NM and 25 NM range rings, runway axes, rotating sweep, and custom SVG hourly chart](docs/screenshots/airport-ist.png) |
-
-| 30-Minute Replay Scrubber & `⌘K` Quick Search (`/explore?replay=1`) | Engineering Control Room: 30-Sample Sparklines & Live WS Frame Inspector (`/status`) |
-| --- | --- |
-| ![30-minute in-memory ring buffer replay scrubber over 223 live aircraft with ⌘K command palette search trigger](docs/screenshots/replay.png) | ![Hub status page showing 30-sample rolling SVG sparklines and live streaming compact WebSocket JSON delta frames](docs/screenshots/status.png) |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Editorial Overview &amp; Sticky Radar (<code>/</code>)</strong><br /><br />
+      <img src="docs/screenshots/front-page.png" alt="Editorial front page showing live Eastern Med, Egypt, Saudi Arabia, and Gulf aircraft with chapter progress rail and live airline bars" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>Live Explorer &amp; Flight Inspector (<code>/explore</code>)</strong><br /><br />
+      <img src="docs/screenshots/explorer.png" alt="Explorer showing live flight inspector with airline country flags, altitude profile sparkline, sonar ping, and flight trail" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Lazy-Loaded 3D Altitude Curtains (<code>/explore?mode3d=1</code>)</strong><br /><br />
+      <img src="docs/screenshots/explorer-3d.png" alt="3D pitched airspace view over Istanbul with vertical altitude stems, translucent 3D altitude curtain, runway axes, and radar sweep" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>Airport Radar Scope &amp; Hourly Chart (<code>/airport/IST</code>)</strong><br /><br />
+      <img src="docs/screenshots/airport-ist.png" alt="Istanbul Airport page showing ATC 10 NM and 25 NM range rings, runway axes, rotating sweep, and custom SVG hourly chart" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>30-Minute Replay &amp; <code>⌘K</code> Quick Search (<code>/explore?replay=1</code>)</strong><br /><br />
+      <img src="docs/screenshots/replay.png" alt="30-minute in-memory ring buffer replay scrubber over live aircraft with ⌘K command palette search trigger" width="100%" />
+    </td>
+    <td width="50%" valign="top">
+      <strong>Engineering Control Room &amp; WS Inspector (<code>/status</code>)</strong><br /><br />
+      <img src="docs/screenshots/status.png" alt="Hub status page showing 30-sample rolling SVG sparklines and live streaming compact WebSocket JSON delta frames" width="100%" />
+    </td>
+  </tr>
+</table>
 
 <details>
 <summary>Mobile responsive view (375px)</summary>
