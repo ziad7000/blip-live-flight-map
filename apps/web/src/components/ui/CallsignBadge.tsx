@@ -9,6 +9,7 @@ import {
 export interface CallsignBadgeProps {
   readonly callsign?: string | null;
   readonly hex?: string | null;
+  readonly label?: string | null;
   readonly airline?: string | null;
   readonly registration?: string | null;
   readonly size?: 'sm' | 'md' | 'lg';
@@ -28,12 +29,13 @@ const FLAG_DIMENSIONS = {
 export function CallsignBadge({
   callsign,
   hex,
+  label: labelOverride,
   airline,
   registration,
   size = 'md',
   className,
 }: CallsignBadgeProps) {
-  const label = callsign?.trim() || hex?.trim() || 'Unknown';
+  const label = labelOverride?.trim() || callsign?.trim() || hex?.trim() || 'Unknown';
   const code = resolveAircraftCountryCode(callsign, airline, registration);
   const flagUri = getFlagDataUri(code);
   const countryName = getCountryName(code);

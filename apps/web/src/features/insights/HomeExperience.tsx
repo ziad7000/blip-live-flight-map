@@ -622,7 +622,11 @@ export function HomeExperience() {
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              {item.airline}
+                              <CallsignBadge
+                                label={item.airline}
+                                airline={item.airline}
+                                size="sm"
+                              />
                             </div>
                             <div className="bar-track" aria-hidden="true">
                               <div
