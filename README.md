@@ -179,7 +179,7 @@ All benchmarks below were measured on an **Apple M1 (8-core CPU, 8 GB RAM, macOS
 | **Arrival/Departure Detector Spot-Check** | **`17 / 20` (`85.0%`)** exact matches against independent `adsbdb.com` flight plans | `22` live detections across `IST`, `ATH`, `DXB`, `SAW`, `AUH`, `AMM` (`2` had no route entry); failure modes documented in [ADR-007](docs/DECISIONS.md) |
 | **Lighthouse Audit (Production Build, `/`)** | **Performance `97` · Accessibility `100` · Best Practices `96` · SEO `100`** | Desktop preset with live WebGL radar (`FCP 256 ms`, `LCP 256 ms`, `CLS 0.014`) |
 | **First-Load JS Bundle** | **`140 kB`** (`/`) · **`146 kB`** (`/explore`) · **`136 kB`** (`/airport/[icao]`) · **`136 kB`** (`/status`) | MapLibre, deck.gl, 3D altitude curtains, and the `⌘K` Command Palette are strictly code-split and lazy-loaded |
-| **Automated Test Suite** | **`60` unit & integration tests + `6` Playwright E2E / `axe-core` tests** | Covers geo math, radar geometry, Zod schemas, fixture adapters, multi-feed sensor fusion, failover, WS backpressure, detector replay harness, interpolation, `⌘K` palette, `/status` sparklines, and WCAG AA accessibility (`0` critical/serious violations) |
+| **Automated Test Suite** | **`65` unit & integration tests + `6` Playwright E2E / `axe-core` tests** | Covers geo math, radar geometry, airline/registration country resolution, Zod schemas, fixture adapters, multi-feed sensor fusion, failover, WS backpressure, detector replay harness, interpolation, `⌘K` palette, `/status` sparklines, and WCAG AA accessibility (`0` critical/serious violations) |
 
 ---
 
