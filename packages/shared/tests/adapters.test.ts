@@ -10,6 +10,7 @@ import {
   dedupeAircraftByHex,
   normalizeAdsbxV2,
   normalizeOpenSky,
+  QUERY_CIRCLES,
   REGION_BBOX,
 } from '../src/index.js';
 
@@ -149,9 +150,13 @@ describe('ADS-B source adapters (recorded fixture contract tests)', () => {
     expect(merged[0]?.airline).toBe('EgyptAir');
   });
 
-  it('builds OpenSky bbox URL cleanly', () => {
+  it('builds OpenSky bbox URL cleanly and keeps all query circles <= 250 NM', () => {
     const opensky = createOpenSkyAdapter();
-    expect(opensky.buildBboxUrl?.(REGION_BBOX)).toContain('lamin=22');
+    expect(opensky.buildBboxUrl?.(REGION_BBOX)).toContain('lamin=20.5');
+    expect(QUERY_CIRCLES.length).toBeGreaterThanOrEqual(8);
+    for (const circle of QUERY_CIRCLES) {
+      expect(circle.radiusNm).toBeLessThanOrEqual(250);
+    }
     const empty = normalizeOpenSky({ time: 1734000000, states: null });
     expect(empty.aircraft).toEqual([]);
   });

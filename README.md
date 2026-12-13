@@ -21,7 +21,7 @@
 - **Live Web App (Vercel):** [https://blip-byziad.vercel.app](https://blip-byziad.vercel.app)
 - **Live WebSocket & REST Hub (Render + Upstash Redis):** [https://blip-hub.onrender.com/api/health](https://blip-hub.onrender.com/api/health)
 - **Full-Screen Live Explorer:** [https://blip-byziad.vercel.app/explore](https://blip-byziad.vercel.app/explore)
-- **Airport Boards:** [Istanbul (`IST`)](https://blip-byziad.vercel.app/airport/IST) · [Athens (`ATH`)](https://blip-byziad.vercel.app/airport/ATH) · [Dubai (`DXB`)](https://blip-byziad.vercel.app/airport/DXB) · [Cairo (`CAI`)](https://blip-byziad.vercel.app/airport/CAI)
+- **Airport Boards:** [Istanbul (`IST`)](https://blip-byziad.vercel.app/airport/IST) · [Athens (`ATH`)](https://blip-byziad.vercel.app/airport/ATH) · [Dubai (`DXB`)](https://blip-byziad.vercel.app/airport/DXB) · [Riyadh (`RUH`)](https://blip-byziad.vercel.app/airport/RUH) · [Cairo (`CAI`)](https://blip-byziad.vercel.app/airport/CAI)
 - **Hub Telemetry Dashboard:** [https://blip-byziad.vercel.app/status](https://blip-byziad.vercel.app/status)
 - **Vercel CDN Fallback Endpoint:** [https://blip-byziad.vercel.app/api/fallback/snapshot](https://blip-byziad.vercel.app/api/fallback/snapshot)
 
@@ -55,7 +55,7 @@
 ## Features & Engineering Highlights
 
 ### Backend (`apps/hub` + `packages/shared`)
-- **Single-Poll WebSocket Fan-Out (`O(1)` Upstream Scaling):** Polls 5 overlapping regional circles (`≤ 250 NM` each) **once** per active cycle (`8s` active, `60s` idle when 0 viewers are connected), deduplicates by ICAO hex keeping the freshest fix, pre-serializes compact delta patches once, and fans them out to 1,000+ concurrent viewers over `permessage-deflate`.
+- **Multi-Feed ADS-B Sensor Fusion & Single-Poll Fan-Out (`O(1)` Upstream Scaling):** Partitions **8 overlapping regional circles (`≤ 250 NM` each)** covering Eastern Med, Egypt, Saudi Arabia (`RUH`/`DMM`), Kuwait (`KWI`), Bahrain (`BAH`), Doha (`DOH`), and UAE concurrently across `adsb.fi` + `adsb.lol` (with dual-network overlap on Cairo/Egypt and automatic partner backfill), optionally blends a credit-aware `60s` `OpenSky` bbox supplement, deduplicates by ICAO hex keeping the freshest fix, and fans compact `permessage-deflate` deltas out to 1,000+ concurrent viewers (`8s` active / `60s` idle).
 - **Compact Delta Protocol & `seq` Resync:** Quantizes noisy coordinates (`5` decimals ≈ `1.1 m`), altitude (`25 ft`), and vertical rate (`32 fpm`) into short-key `AircraftPatch` diffs shared via strict Zod schemas in `@blip/shared`. Clients detect sequence gaps and request `{ t: "resync" }` automatically.
 - **Multi-Source Resilience & Rate-Limit Discipline:** Per-source token-bucket rate limiter (honoring `Retry-After`), jittered exponential-backoff circuit breakers, ordered failover (`adsb.fi` → `adsb.lol` → `airplanes.live` → `OpenSky`), and typed bad-data discard metrics (`seenPosSec > 30s`, missing coordinates, impossible altitudes/speeds).
 - **Hardened WebSocket Edge:** Strict `Origin` allow-list, global `MAX_CLIENTS`, per-IP connection and upgrade rate limits, `4 KB` payload cap, optional viewport filtering, heartbeat dead-socket eviction, and **slow-client backpressure protection** (`ws.bufferedAmount > 256 KB` disconnects stalled consumers cleanly with close code `1008` without impacting healthy peers).
@@ -179,7 +179,7 @@ All benchmarks below were measured on an **Apple M1 (8-core CPU, 8 GB RAM, macOS
 | **Arrival/Departure Detector Spot-Check** | **`17 / 20` (`85.0%`)** exact matches against independent `adsbdb.com` flight plans | `22` live detections across `IST`, `ATH`, `DXB`, `SAW`, `AUH`, `AMM` (`2` had no route entry); failure modes documented in [ADR-007](docs/DECISIONS.md) |
 | **Lighthouse Audit (Production Build, `/`)** | **Performance `97` · Accessibility `100` · Best Practices `96` · SEO `100`** | Desktop preset with live WebGL radar (`FCP 256 ms`, `LCP 256 ms`, `CLS 0.014`) |
 | **First-Load JS Bundle** | **`140 kB`** (`/`) · **`146 kB`** (`/explore`) · **`136 kB`** (`/airport/[icao]`) · **`136 kB`** (`/status`) | MapLibre, deck.gl, 3D altitude curtains, and the `⌘K` Command Palette are strictly code-split and lazy-loaded |
-| **Automated Test Suite** | **`57` unit & integration tests + `6` Playwright E2E / `axe-core` tests** | Covers geo math, radar geometry, Zod schemas, fixture adapters, failover, WS backpressure, detector replay harness, interpolation, `⌘K` palette, `/status` sparklines, and WCAG AA accessibility (`0` critical/serious violations) |
+| **Automated Test Suite** | **`60` unit & integration tests + `6` Playwright E2E / `axe-core` tests** | Covers geo math, radar geometry, Zod schemas, fixture adapters, multi-feed sensor fusion, failover, WS backpressure, detector replay harness, interpolation, `⌘K` palette, `/status` sparklines, and WCAG AA accessibility (`0` critical/serious violations) |
 
 ---
 

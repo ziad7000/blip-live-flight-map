@@ -36,10 +36,10 @@ export const DEFAULT_USER_AGENT =
 
 /** Full Eastern Med & MENA Corridors bounding box */
 export const REGION_BBOX: BBox = {
-  minLat: 22.0,
+  minLat: 20.5,
   maxLat: 43.5,
   minLon: 20.5,
-  maxLon: 58.5,
+  maxLon: 59.5,
 };
 
 /** Egyptian airspace reference bounding box */
@@ -50,13 +50,16 @@ export const EGYPT_BBOX: BBox = {
   maxLon: 37.0,
 };
 
-/** 5 overlapping circles <= 250 NM each covering Eastern Med, Egypt/Red Sea, and Arabian Gulf */
+/** 8 overlapping circles <= 250 NM each covering Eastern Med, Egypt/Red Sea, Saudi Arabia & Arabian Gulf */
 export const QUERY_CIRCLES: readonly QueryCircle[] = [
   { id: 'istanbul-marmara', name: 'Istanbul & Marmara', lat: 41.0, lon: 29.0, radiusNm: 220 },
   { id: 'athens-aegean', name: 'Athens & Aegean', lat: 37.6, lon: 24.5, radiusNm: 220 },
-  { id: 'eastmed-egypt', name: 'East Med, Cyprus & Nile Delta', lat: 32.5, lon: 32.5, radiusNm: 250 },
-  { id: 'redsea-sinai', name: 'Red Sea, Sinai & Upper Egypt', lat: 28.0, lon: 34.0, radiusNm: 220 },
-  { id: 'gulf-dubai', name: 'Arabian Gulf (DXB/DOH/AUH)', lat: 25.25, lon: 55.36, radiusNm: 220 },
+  { id: 'central-anatolia', name: 'Central & Southern Anatolia', lat: 37.2, lon: 34.8, radiusNm: 250 },
+  { id: 'cairo-eastmed', name: 'Cairo, Nile Delta & East Med', lat: 31.0, lon: 31.4, radiusNm: 250 },
+  { id: 'redsea-sinai', name: 'Red Sea, Sinai & Upper Egypt', lat: 27.2, lon: 34.5, radiusNm: 250 },
+  { id: 'riyadh-central-ksa', name: 'Riyadh & Central Saudi Arabia', lat: 24.8, lon: 46.5, radiusNm: 250 },
+  { id: 'dammam-kuwait-doha', name: 'Dammam, Kuwait, Bahrain & Doha', lat: 27.0, lon: 49.8, radiusNm: 250 },
+  { id: 'gulf-dubai-oman', name: 'UAE, Arabian Gulf & Oman Approach', lat: 24.8, lon: 55.5, radiusNm: 240 },
 ];
 
 export const EMERGENCY_SQUAWKS: Readonly<Record<string, string>> = {
@@ -289,6 +292,92 @@ export const AIRPORTS: readonly AirportDefinition[] = [
     featured: false,
     coverageQuality: 'limited-low-alt',
     coverageNote: 'Sparse community ADS-B coverage in Upper Egypt.',
+  },
+  {
+    icao: 'OERK',
+    iata: 'RUH',
+    name: 'King Khalid International Airport',
+    city: 'Riyadh',
+    country: 'Saudi Arabia',
+    region: 'saudi-central',
+    lat: 24.9576,
+    lon: 46.6988,
+    elevationFt: 2049,
+    zoneRadiusNm: 14,
+    approachRadiusNm: 85,
+    runwayHeadingsDeg: [150, 330],
+    featured: true,
+    coverageQuality: 'moderate',
+    coverageNote: 'Active Riyadh community ADS-B feeders capturing approaches, departures, and central Saudi trunk traffic.',
+  },
+  {
+    icao: 'OEDF',
+    iata: 'DMM',
+    name: 'King Fahd International Airport',
+    city: 'Dammam',
+    country: 'Saudi Arabia',
+    region: 'arabian-gulf',
+    lat: 26.4712,
+    lon: 49.7979,
+    elevationFt: 72,
+    zoneRadiusNm: 14,
+    approachRadiusNm: 80,
+    runwayHeadingsDeg: [160, 340],
+    featured: false,
+    coverageQuality: 'moderate',
+    coverageNote: 'Strong Eastern Province & Upper Gulf receiver coverage shared with Bahrain and Doha feeders.',
+  },
+  {
+    icao: 'OKKK',
+    iata: 'KWI',
+    name: 'Kuwait International Airport',
+    city: 'Kuwait City',
+    country: 'Kuwait',
+    region: 'arabian-gulf',
+    lat: 29.2266,
+    lon: 47.9689,
+    elevationFt: 206,
+    zoneRadiusNm: 14,
+    approachRadiusNm: 80,
+    runwayHeadingsDeg: [155, 335],
+    featured: false,
+    coverageQuality: 'moderate',
+    coverageNote: 'Active Kuwait & Northern Gulf community feeders tracking approaches and regional trunk corridors.',
+  },
+  {
+    icao: 'OBBI',
+    iata: 'BAH',
+    name: 'Bahrain International Airport',
+    city: 'Manama',
+    country: 'Bahrain',
+    region: 'arabian-gulf',
+    lat: 26.2708,
+    lon: 50.6336,
+    elevationFt: 6,
+    zoneRadiusNm: 12,
+    approachRadiusNm: 75,
+    runwayHeadingsDeg: [125, 305],
+    featured: false,
+    coverageQuality: 'high',
+    coverageNote: 'Dense Central Gulf community ADS-B coverage across Bahrain, Dammam, and Doha approaches.',
+  },
+  {
+    icao: 'OEJN',
+    iata: 'JED',
+    name: 'King Abdulaziz International Airport',
+    city: 'Jeddah',
+    country: 'Saudi Arabia',
+    region: 'saudi-west',
+    lat: 21.6796,
+    lon: 39.1565,
+    elevationFt: 48,
+    zoneRadiusNm: 14,
+    approachRadiusNm: 85,
+    runwayHeadingsDeg: [161, 341],
+    featured: false,
+    coverageQuality: 'limited-low-alt',
+    coverageNote:
+      'Open community ADS-B networks currently have no active local 1090 MHz ground feeders in Western Saudi Arabia (Jeddah/Medina), so low-altitude arrivals and departures are not visible on free feeds.',
   },
 ];
 

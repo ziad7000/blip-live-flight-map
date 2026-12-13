@@ -35,6 +35,8 @@ export interface SourceManagerOptions {
   readonly openskyClientSecret?: string;
   readonly nowFn?: () => number;
   readonly paceBetweenCircles?: boolean;
+  readonly enableFusion?: boolean;
+  readonly openskyFusionIntervalMs?: number;
 }
 
 export interface PollOutcome {
@@ -84,10 +86,14 @@ export class SourceManager {
   private readonly openskyClientSecret?: string;
   private readonly nowFn: () => number;
   private readonly paceBetweenCircles: boolean;
+  private readonly enableFusion: boolean;
+  private readonly openskyFusionIntervalMs: number;
+  private readonly forceOpenSkyFusion: boolean;
 
   private activeSourceId: string;
   private degraded = false;
   private lastSuccessAt: number | null = null;
+  private lastOpenSkyFusionMs = 0;
   private readonly totalDiscards: DiscardCounts = createEmptyDiscardCounts();
 
   private openskyToken: { accessToken: string; expiresAtMs: number } | null = null;
@@ -128,6 +134,9 @@ export class SourceManager {
     this.openskyClientId = options.openskyClientId;
     this.openskyClientSecret = options.openskyClientSecret;
     this.paceBetweenCircles = options.paceBetweenCircles ?? true;
+    this.enableFusion = options.enableFusion ?? false;
+    this.openskyFusionIntervalMs = options.openskyFusionIntervalMs ?? 60_000;
+    this.forceOpenSkyFusion = options.openskyFusionIntervalMs !== undefined;
     this.activeSourceId = this.sources[0]?.adapter.id ?? 'none';
   }
 
@@ -317,8 +326,207 @@ export class SourceManager {
     return { ok: false };
   }
 
-  /** Poll the highest-priority healthy upstream source, failing over cleanly on errors. */
+  private async pollCircleSubset(
+    managed: ManagedSource,
+    subset: readonly QueryCircle[],
+    now: number,
+  ): Promise<{
+    batches: Aircraft[][];
+    discards: DiscardCounts;
+    succeededIds: Set<string>;
+    failedCircles: QueryCircle[];
+    rateLimited: boolean;
+    retryAfterMs?: number;
+  }> {
+    const batches: Aircraft[][] = [];
+    const discards = createEmptyDiscardCounts();
+    const succeededIds = new Set<string>();
+    const failedCircles: QueryCircle[] = [];
+    let rateLimited = false;
+    let retryAfterMs: number | undefined;
+
+    if (!managed.adapter.buildCircleUrl) {
+      return { batches, discards, succeededIds, failedCircles: [...subset], rateLimited };
+    }
+
+    for (let i = 0; i < subset.length; i++) {
+      const circle = subset[i];
+      if (!circle) continue;
+      const primaryUrl = managed.adapter.buildCircleUrl(circle);
+      let result = await this.fetchJson(managed, primaryUrl);
+      if (!result.ok && result.status === 404 && managed.adapter.fallbackCircleUrl) {
+        result = await this.fetchJson(managed, managed.adapter.fallbackCircleUrl(circle));
+      }
+
+      if (!result.ok) {
+        failedCircles.push(circle);
+        if (result.status === 429) {
+          rateLimited = true;
+          retryAfterMs = result.retryAfterMs;
+          for (let j = i + 1; j < subset.length; j++) {
+            const remaining = subset[j];
+            if (remaining) failedCircles.push(remaining);
+          }
+          break;
+        }
+        continue;
+      }
+
+      succeededIds.add(circle.id);
+      const normalized = managed.adapter.normalize(result.payload, now, { bbox: this.bbox });
+      batches.push(normalized.aircraft);
+      addDiscardCounts(discards, normalized.discards);
+    }
+
+    return { batches, discards, succeededIds, failedCircles, rateLimited, retryAfterMs };
+  }
+
+  private async maybeFuseOpenSky(
+    now: number,
+  ): Promise<{ aircraft: Aircraft[]; discards: DiscardCounts } | null> {
+    if (!this.enableFusion) return null;
+    const hasCreds = Boolean(this.openskyClientId && this.openskyClientSecret);
+    if (!hasCreds && !this.forceOpenSkyFusion) return null;
+    if (this.lastOpenSkyFusionMs > 0 && now - this.lastOpenSkyFusionMs < this.openskyFusionIntervalMs) {
+      return null;
+    }
+
+    const opensky = this.sources.find((s) => s.adapter.id === 'opensky');
+    if (!opensky || !opensky.breaker.canAttempt() || !opensky.adapter.buildBboxUrl) return null;
+
+    this.lastOpenSkyFusionMs = now;
+    const url = opensky.adapter.buildBboxUrl(this.bbox);
+    const authHeaders = await this.getOpenSkyAuthHeader();
+    const result = await this.fetchJson(opensky, url, authHeaders);
+    if (!result.ok) {
+      opensky.breaker.recordFailure(result.retryAfterMs);
+      return null;
+    }
+
+    const normalized = opensky.adapter.normalize(result.payload, now, { bbox: this.bbox });
+    opensky.breaker.recordSuccess();
+    opensky.lastSuccessAt = this.nowFn();
+    return { aircraft: normalized.aircraft, discards: normalized.discards };
+  }
+
+  /**
+   * Parallel dual-source circle fusion (adsb.fi + adsb.lol) with automatic partner backfill
+   * and optional credit-aware OpenSky supplement. Cuts 8-circle sweep wall time in half while
+   * fusing complementary community receivers across Egypt, Saudi Arabia, and the Gulf.
+   */
+  private async pollFusedPrimary(): Promise<PollOutcome | null> {
+    const fi = this.sources[0];
+    const lol = this.sources[1];
+    if (
+      !fi ||
+      !lol ||
+      fi.adapter.mode !== 'circles' ||
+      lol.adapter.mode !== 'circles' ||
+      !fi.breaker.canAttempt() ||
+      !lol.breaker.canAttempt() ||
+      this.circles.length < 2
+    ) {
+      return null;
+    }
+
+    const now = this.nowFn();
+    const fiCircles: QueryCircle[] = [];
+    const lolCircles: QueryCircle[] = [];
+    for (let i = 0; i < this.circles.length; i++) {
+      const circle = this.circles[i];
+      if (!circle) continue;
+      if (i % 2 === 0) {
+        fiCircles.push(circle);
+      } else {
+        lolCircles.push(circle);
+        // Query Egypt/Cairo circle on both networks so every sparse Egypt receiver fix is fused
+        if (circle.id.includes('cairo')) {
+          fiCircles.push(circle);
+        }
+      }
+    }
+
+    const [fiRes, lolRes, openskyRes] = await Promise.all([
+      this.pollCircleSubset(fi, fiCircles, now),
+      this.pollCircleSubset(lol, lolCircles, now),
+      this.maybeFuseOpenSky(now),
+    ]);
+
+    const combinedDiscards = createEmptyDiscardCounts();
+    addDiscardCounts(combinedDiscards, fiRes.discards);
+    addDiscardCounts(combinedDiscards, lolRes.discards);
+    if (openskyRes) addDiscardCounts(combinedDiscards, openskyRes.discards);
+
+    const batches: Aircraft[][] = [...fiRes.batches, ...lolRes.batches];
+    const coveredIds = new Set<string>([...fiRes.succeededIds, ...lolRes.succeededIds]);
+
+    const fiHealthy = !fiRes.rateLimited && fiRes.succeededIds.size >= Math.ceil(fiCircles.length / 2);
+    const lolHealthy = !lolRes.rateLimited && lolRes.succeededIds.size >= Math.ceil(lolCircles.length / 2);
+
+    if (fiHealthy) {
+      fi.breaker.recordSuccess();
+      fi.lastSuccessAt = this.nowFn();
+    } else {
+      fi.breaker.recordFailure(fiRes.retryAfterMs);
+    }
+
+    if (lolHealthy) {
+      lol.breaker.recordSuccess();
+      lol.lastSuccessAt = this.nowFn();
+    } else {
+      lol.breaker.recordFailure(lolRes.retryAfterMs);
+    }
+
+    // Backfill any circles missed by a degraded partner using the healthy partner
+    const uncovered = this.circles.filter((c) => !coveredIds.has(c.id));
+    if (uncovered.length > 0) {
+      const survivor = fiHealthy ? fi : lolHealthy ? lol : null;
+      if (survivor && survivor.breaker.canAttempt()) {
+        const backfill = await this.pollCircleSubset(survivor, uncovered, now);
+        batches.push(...backfill.batches);
+        addDiscardCounts(combinedDiscards, backfill.discards);
+        for (const id of backfill.succeededIds) coveredIds.add(id);
+      }
+    }
+
+    if (coveredIds.size < Math.ceil(this.circles.length / 2)) {
+      return null;
+    }
+
+    if (openskyRes && openskyRes.aircraft.length > 0) {
+      batches.push(openskyRes.aircraft);
+    }
+
+    const activeIds: string[] = [];
+    if (fiHealthy) activeIds.push(fi.adapter.id);
+    if (lolHealthy) activeIds.push(lol.adapter.id);
+    if (openskyRes && openskyRes.aircraft.length > 0) activeIds.push('opensky');
+
+    const sourceLabel = activeIds.length > 0 ? activeIds.join('+') : fi.adapter.id;
+    const fusedDegraded = !fiHealthy;
+
+    addDiscardCounts(this.totalDiscards, combinedDiscards);
+    this.activeSourceId = sourceLabel;
+    this.degraded = fusedDegraded;
+    this.lastSuccessAt = this.nowFn();
+
+    return {
+      ok: true,
+      sourceId: sourceLabel,
+      degraded: fusedDegraded,
+      aircraft: dedupeAircraftByHex(batches),
+      discards: combinedDiscards,
+      ts: this.lastSuccessAt,
+    };
+  }
+
+  /** Poll the highest-priority healthy upstream source (or fused primary pair), failing over cleanly on errors. */
   async pollOnce(): Promise<PollOutcome> {
+    if (this.enableFusion) {
+      const fused = await this.pollFusedPrimary();
+      if (fused) return fused;
+    }
+
     const primaryId = this.sources[0]?.adapter.id ?? 'none';
 
     for (const managed of this.sources) {
@@ -326,16 +534,30 @@ export class SourceManager {
 
       const outcome = await this.pollSingleSource(managed);
       if (outcome.ok) {
-        addDiscardCounts(this.totalDiscards, outcome.discards);
-        this.activeSourceId = managed.adapter.id;
+        const batches: Aircraft[][] = [outcome.aircraft];
+        const discards = createEmptyDiscardCounts();
+        addDiscardCounts(discards, outcome.discards);
+        let sourceLabel: string = managed.adapter.id;
+
+        if (this.enableFusion && managed.adapter.id !== 'opensky') {
+          const openskyRes = await this.maybeFuseOpenSky(this.nowFn());
+          if (openskyRes && openskyRes.aircraft.length > 0) {
+            batches.push(openskyRes.aircraft);
+            addDiscardCounts(discards, openskyRes.discards);
+            sourceLabel = `${sourceLabel}+opensky`;
+          }
+        }
+
+        addDiscardCounts(this.totalDiscards, discards);
+        this.activeSourceId = sourceLabel;
         this.degraded = managed.adapter.id !== primaryId;
         this.lastSuccessAt = this.nowFn();
         return {
           ok: true,
-          sourceId: managed.adapter.id,
+          sourceId: sourceLabel,
           degraded: this.degraded,
-          aircraft: outcome.aircraft,
-          discards: outcome.discards,
+          aircraft: dedupeAircraftByHex(batches),
+          discards,
           ts: this.lastSuccessAt,
         };
       }

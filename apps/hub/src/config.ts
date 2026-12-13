@@ -23,6 +23,10 @@ const EnvSchema = z.object({
   REDIS_URL: z.string().optional().default(''),
   OPENSKY_CLIENT_ID: z.string().optional().default(''),
   OPENSKY_CLIENT_SECRET: z.string().optional().default(''),
+  ENABLE_MULTI_SOURCE_FUSION: z
+    .string()
+    .optional()
+    .transform((v) => (v === undefined ? true : v === 'true' || v === '1')),
   USER_AGENT: z.string().default(DEFAULT_USER_AGENT),
 });
 
@@ -43,6 +47,7 @@ export interface HubConfig {
   readonly redisUrl: string;
   readonly openskyClientId: string;
   readonly openskyClientSecret: string;
+  readonly enableMultiSourceFusion: boolean;
   readonly userAgent: string;
 }
 
@@ -69,6 +74,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): HubConfig {
     redisUrl: parsed.REDIS_URL.trim(),
     openskyClientId: parsed.OPENSKY_CLIENT_ID.trim(),
     openskyClientSecret: parsed.OPENSKY_CLIENT_SECRET.trim(),
+    enableMultiSourceFusion: parsed.ENABLE_MULTI_SOURCE_FUSION,
     userAgent: parsed.USER_AGENT,
   };
 }

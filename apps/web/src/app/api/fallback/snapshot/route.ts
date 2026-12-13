@@ -13,18 +13,18 @@ import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-async function fetchSourceSnapshot(
+async function fetchSubset(
   adapter: ReturnType<typeof createAdsbLolAdapter>,
-): Promise<Aircraft[] | null> {
+  circles: typeof QUERY_CIRCLES,
+): Promise<{ batches: Aircraft[][]; okCount: number }> {
   const batches: Aircraft[][] = [];
   let okCount = 0;
 
-  // Query all 5 regional circles politely with short pacing; Vercel CDN s-maxage collapses viewers
-  for (let i = 0; i < QUERY_CIRCLES.length; i++) {
-    const circle = QUERY_CIRCLES[i];
+  for (let i = 0; i < circles.length; i++) {
+    const circle = circles[i];
     if (!circle || !adapter.buildCircleUrl) continue;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
+    const timer = setTimeout(() => controller.abort(), 4500);
     try {
       const url = adapter.buildCircleUrl(circle);
       const res = await fetch(url, {
@@ -41,38 +41,42 @@ async function fetchSourceSnapshot(
         okCount += 1;
       }
     } catch {
-      // Continue remaining circles; fallback adapter handles total outage
+      // Continue remaining circles; partner adapter covers failures
     } finally {
       clearTimeout(timer);
     }
 
-    if (i < QUERY_CIRCLES.length - 1) {
-      await new Promise((r) => setTimeout(r, 250));
+    if (i < circles.length - 1) {
+      await new Promise((r) => setTimeout(r, 220));
     }
   }
 
-  if (okCount < 2) return null;
-  return dedupeAircraftByHex(batches);
+  return { batches, okCount };
 }
 
 /**
  * Vercel CDN-cached fallback route (Section 11.3).
- * Keeps live aircraft positions updating when the Render free-tier hub is asleep
- * or unreachable. Returns positions only (no trails, stats, replay, or route enrichment).
+ * Splits the 8 MENA circles concurrently across adsb.lol + adsb.fi so cold-start
+ * fallback snapshots stay fast (< 2s) and cover Egypt, Saudi Arabia, and the Gulf.
  */
 export async function GET() {
   const lol = createAdsbLolAdapter();
   const fi = createAdsbFiAdapter();
 
-  let sourceId = lol.id;
-  let aircraft = await fetchSourceSnapshot(lol);
+  const fiCircles = QUERY_CIRCLES.filter((c, i) => i % 2 === 0 || c.id.includes('cairo'));
+  const lolCircles = QUERY_CIRCLES.filter((_, i) => i % 2 === 1);
 
-  if (!aircraft) {
-    sourceId = fi.id;
-    aircraft = await fetchSourceSnapshot(fi);
-  }
+  const [fiRes, lolRes] = await Promise.all([
+    fetchSubset(fi, fiCircles),
+    fetchSubset(lol, lolCircles),
+  ]);
 
-  if (!aircraft) {
+  const totalOk = fiRes.okCount + lolRes.okCount;
+  const activeProviders: string[] = [];
+  if (fiRes.okCount > 0) activeProviders.push(fi.id);
+  if (lolRes.okCount > 0) activeProviders.push(lol.id);
+
+  if (totalOk < 2) {
     return NextResponse.json(
       {
         error: {
@@ -86,6 +90,9 @@ export async function GET() {
       },
     );
   }
+
+  const aircraft = dedupeAircraftByHex([...fiRes.batches, ...lolRes.batches]);
+  const sourceId = activeProviders.join('+');
 
   const payload: SnapshotResponse = {
     seq: 0,

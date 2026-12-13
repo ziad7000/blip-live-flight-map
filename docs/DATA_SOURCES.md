@@ -87,3 +87,17 @@ Following the Milestone 0 stop-gate decision ([ADR-001](DECISIONS.md)), we expan
 5. **Transient Route Enrichment:** `adsbdb.com` (`/v0/callsign/{cs}`) — rolling 60s rate limits (`512+` req/60s blocks). Paced strictly to `≤ 1.6 req/s` in a background FIFO queue with **transient in-memory LRU cache only (`6h` positive / `1h` negative TTL)**; route mappings are never persisted permanently or bulk-exported.
 6. **Vector Map Tiles:** `OpenFreeMap` (`https://tiles.openfreemap.org/planet`) — free, keyless OpenMapTiles vector tiles with required attribution (`OpenFreeMap © OpenMapTiles, Data from OpenStreetMap`).
 7. **Static Datasets:** See [`data/ATTRIBUTION.md`](../data/ATTRIBUTION.md) (OurAirports Public Domain, OpenFlights ODbL, Natural Earth Public Domain).
+
+---
+
+## 4. Follow-Up Saudi Arabia & Multi-Feed Fusion Probe
+
+A follow-up probe measured coverage across the previously unpolled Saudi Arabia, Upper Gulf, and Central Anatolia corridors (`2026-12-12 23:18 UTC`, overnight trough):
+
+- **Riyadh (`RUH`, `24.96°N, 46.70°E`, `250 NM`):** `25` live aircraft on `adsb.fi` (`5` `< 5,000 ft`), `24` on `adsb.lol` (`5` `< 5,000 ft`).
+- **Dammam / Bahrain / Doha (`26.47°N, 50.10°E`, `250 NM`):** `68` live aircraft on `adsb.fi` (`6` `< 5,000 ft`), `66` on `adsb.lol` (`6` `< 5,000 ft`), plus **`+32` unique fresh (`≤ 30s`) aircraft** visible on `OpenSky Network` that were absent from `adsb.fi` and `adsb.lol`.
+- **Kuwait & Northern KSA (`29.23°N, 47.97°E`, `250 NM`):** `38` live aircraft on `adsb.fi` (`6` `< 5,000 ft`), `39` on `adsb.lol`.
+- **Central / Southern Turkey (`38.5°N, 34.5°E`, `250 NM`):** `43` live aircraft bridging the Istanbul ↔ Cyprus corridor.
+- **Western Saudi (`JED`/`MED`) & Interior Egypt (`CAI`/`HRG`/`SSH`/`LXR`):** `0` low-altitude fixes across all free community networks (`adsb.fi`, `adsb.lol`, `OpenSky`), confirming a physical local-receiver gap (line-of-sight horizon $d_{\text{NM}} \approx 1.23\sqrt{h_{\text{ft}}}$).
+
+Per [ADR-008](DECISIONS.md), Blip expanded to **8 optimized circles (`≤ 250 NM`)**, added `RUH`, `DMM`, `KWI`, `BAH`, and `JED` (`18` tracked airports), and introduced parallel `adsb.fi` + `adsb.lol` + credit-aware `OpenSky` multi-feed sensor fusion.

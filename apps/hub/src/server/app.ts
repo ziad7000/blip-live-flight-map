@@ -118,6 +118,7 @@ export async function createHubServer(options: HubServerOptions = {}): Promise<H
       userAgent: config.userAgent,
       openskyClientId: config.openskyClientId || undefined,
       openskyClientSecret: config.openskyClientSecret || undefined,
+      enableFusion: config.enableMultiSourceFusion,
     });
 
   const demoPoller =

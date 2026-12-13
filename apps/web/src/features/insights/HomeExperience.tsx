@@ -52,7 +52,7 @@ const HourlyActivityChart = dynamic(
 );
 
 type ChapterId = 'now' | 'airports' | 'corridors' | 'architecture';
-type FeaturedCode = 'IST' | 'ATH' | 'DXB' | 'CAI';
+type FeaturedCode = 'IST' | 'ATH' | 'DXB' | 'RUH' | 'CAI';
 
 const CHAPTER_ORDER: readonly ChapterId[] = ['now', 'airports', 'corridors', 'architecture'];
 const CHAPTER_LABELS: Record<ChapterId, string> = {
@@ -66,12 +66,13 @@ const SNAP_GLIDE_MS = 920;
 const WHEEL_RESISTANCE_PX = 85;
 const WHEEL_DECAY_MS = 220;
 
-const FEATURED_CODES: readonly FeaturedCode[] = ['IST', 'ATH', 'DXB', 'CAI'];
+const FEATURED_CODES: readonly FeaturedCode[] = ['IST', 'ATH', 'DXB', 'RUH', 'CAI'];
 
 const AIRPORT_CAMERAS: Record<FeaturedCode, CameraTarget> = {
   IST: { lon: 28.75, lat: 41.27, zoom: 7.4 },
   ATH: { lon: 23.94, lat: 37.94, zoom: 7.5 },
   DXB: { lon: 55.36, lat: 25.25, zoom: 7.4 },
+  RUH: { lon: 46.7, lat: 24.96, zoom: 7.3 },
   CAI: { lon: 31.41, lat: 30.12, zoom: 6.4 },
 };
 
@@ -492,8 +493,8 @@ export function HomeExperience() {
       : activeChapter === 'corridors'
         ? '24-hour observed ADS-B corridor density'
         : activeChapter === 'architecture'
-          ? 'Single-poll WebSocket fan-out across 5 overlapping circles'
-          : 'Eastern Med, Egypt, Red Sea, and Arabian Gulf live radar';
+          ? 'Multi-feed ADS-B sensor fusion across 8 MENA circles'
+          : 'Eastern Med, Egypt, Saudi Arabia, and Arabian Gulf live radar';
 
   const maxAirlineCount = Math.max(1, topAirlines[0]?.count ?? 1);
 
@@ -790,7 +791,7 @@ export function HomeExperience() {
             <div>
               <h2>The corridors</h2>
               <p style={{ marginTop: 10, color: 'var(--text-secondary)' }}>
-                Each minute, Blip increments a 0.1 degree geospatial cell at most once per airborne aircraft across 24 rolling hourly Redis buckets. The result reveals trunk channels over the Aegean, Anatolia, Red Sea, and Persian Gulf without needing PostGIS.
+                Each minute, Blip increments a 0.1 degree geospatial cell at most once per airborne aircraft across 24 rolling hourly Redis buckets. The result reveals trunk channels over the Aegean, Anatolia, Red Sea, Saudi Arabia, and the Arabian Gulf without needing PostGIS.
               </p>
             </div>
 

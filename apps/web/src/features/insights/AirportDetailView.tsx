@@ -162,8 +162,16 @@ export function AirportDetailView({ airport }: AirportDetailViewProps) {
             <DataState
               icon="alert"
               tone="warn"
-              title={`Receiver coverage notice (${airport.coverageQuality})`}
-              description={airport.coverageNote}
+              title={
+                airport.coverageQuality === 'limited-low-alt'
+                  ? `Low-altitude 1090 MHz receiver horizon (${airport.iata})`
+                  : `Receiver coverage notice (${airport.coverageQuality})`
+              }
+              description={
+                airport.coverageQuality === 'limited-low-alt'
+                  ? `${airport.coverageNote} Open ADS-B networks rely on ground line-of-sight receivers (~1.23 × √altitude ft), unlike commercial trackers that use proprietary airport boxes and paid satellite ADS-B.`
+                  : airport.coverageNote
+              }
             />
           </div>
         ) : null}

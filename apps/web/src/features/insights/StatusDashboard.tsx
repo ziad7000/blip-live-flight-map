@@ -500,7 +500,7 @@ export function StatusDashboard() {
                         <tr key={src.id}>
                           <td className="mono" style={{ fontWeight: 600 }}>
                             {src.id}
-                            {src.id === metrics.activeSource ? ' (active)' : ''}
+                            {metrics.activeSource.split('+').includes(src.id) ? ' (active)' : ''}
                           </td>
                           <td>
                             <span

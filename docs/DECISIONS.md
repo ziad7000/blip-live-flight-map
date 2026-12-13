@@ -85,3 +85,14 @@ This document captures non-obvious engineering trade-offs made while building **
   2. **Overlapping closely spaced terminal zones (`THY33A` `BLQ → IST` near `SAW`):** Istanbul Airport (`IST`) and Sabiha Gökçen (`SAW`) lie only ~`30 NM` apart, so low-altitude downwind/vectoring approaches occasionally pass through the neighboring `12 NM` zone.
   3. **Stale callsign mapping / diversion (`QTR69C` near `AMM`):** `adsbdb` mapped the callsign to a different scheduled route (`DOH → DUB`).
 - **Decision:** Keep the heuristic lightweight and deterministic rather than overfitting airport polygons, report the exact `85.0%` spot-check match rate honestly in `README.md`, and label every count **"observed"** in the UI.
+
+---
+
+## ADR-008: 8-Circle MENA Coverage Expansion & Multi-Feed ADS-B Sensor Fusion
+
+- **Context:** Live regional probes revealed that Blip's original 5 query circles left a ~1,300 km blind gap across Central & Eastern Saudi Arabia (`RUH`, `DMM`), Kuwait (`KWI`), Bahrain (`BAH`), and western Doha (`DOH`) where free open feeders already track `80–130+` live aircraft (including low-altitude approaches), while `eastmed-egypt` sat `155 NM` NE of Cairo and clipped Western Nile Delta traffic. Simultaneously, `OpenSky Network` observed `+32–41` unique fresh aircraft across Eastern Saudi/Doha not present on `adsb.fi` or `adsb.lol`.
+- **Decision:**
+  1. Expand `QUERY_CIRCLES` to **8 overlapping circles (`≤ 250 NM` each)** covering Central/Eastern Saudi Arabia, Upper Gulf, Central Anatolia, and recentered Cairo/Nile Delta, and add `RUH`, `DMM`, `KWI`, `BAH`, and `JED` (`18` total airports).
+  2. Implement **Multi-Feed ADS-B Sensor Fusion** in `SourceManager`: partition the 8 circles concurrently across `adsb.fi` and `adsb.lol` (with dual-network overlap on the sparse `cairo-eastmed` circle) to cut wall-clock sweep time in half (`~5s`) with automatic single-partner backfill on failure, plus a credit-aware `60s` `OpenSky` bbox fusion supplement when `OPENSKY_CLIENT_ID`/`SECRET` are configured.
+  3. Keep Blip 100% pure live ADS-B telemetry (no commercial ToS scraping, no invented radar tracks) while transparently explaining the 1090 MHz ground radio horizon (`~1.23 × √altitude ft`) on `CAI` and `JED` boards.
+- **Consequences:** Immediate `+80–130+` real aircraft across Saudi Arabia, Kuwait, Bahrain, Doha, and Central Turkey at `$0` cost, faster poll sweeps, and resilient freshness-weighted multi-feed deduplication.
