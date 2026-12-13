@@ -2,6 +2,7 @@
 
 import type { Aircraft } from '@blip/shared';
 import { useMemo, useState } from 'react';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { DataState } from '@/components/ui/DataState';
 import { Sheet } from '@/components/ui/Sheet';
 import { formatAltitudeCompact, formatSpeed } from '@/lib/format';
@@ -119,7 +120,13 @@ export function AircraftListView({
                 >
                   <div style={{ minWidth: 0, textAlign: 'left' }}>
                     <div className="mono" style={{ fontWeight: 600, fontSize: '0.875rem' }}>
-                      {ac.callsign || ac.hex}
+                      <CallsignBadge
+                        callsign={ac.callsign}
+                        hex={ac.hex}
+                        airline={ac.airline}
+                        registration={ac.registration}
+                        size="sm"
+                      />
                     </div>
                     <div
                       style={{

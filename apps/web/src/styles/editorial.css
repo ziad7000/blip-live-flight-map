@@ -94,7 +94,34 @@
 }
 
 .editorial-hero {
-  gap: 24px;
+  gap: clamp(14px, 2.1vh, 22px);
+  padding-top: clamp(16px, 2.4vh, 30px);
+  padding-bottom: clamp(16px, 2.4vh, 30px);
+}
+
+.editorial-hero h1 {
+  font-size: clamp(1.95rem, 3.2vw, 2.85rem);
+  line-height: 1.06;
+}
+
+.editorial-hero .metric-cell {
+  padding: 11px 12px 11px 0;
+}
+
+.editorial-hero .metric-cell:not(:first-child) {
+  padding-left: 14px;
+}
+
+.editorial-hero .metric-value {
+  font-size: clamp(1.38rem, 2.1vw, 1.9rem);
+}
+
+.editorial-hero .bar-list {
+  gap: 6px;
+}
+
+.editorial-hero .bar-row {
+  padding: 3px 6px;
 }
 
 .editorial-footer-snap {

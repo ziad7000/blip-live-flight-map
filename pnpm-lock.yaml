@@ -87,6 +87,9 @@ importers:
       '@deck.gl/mapbox':
         specifier: ^9.1.4
         version: 9.4.2(@deck.gl/core@9.4.2(@luma.gl/webgpu@9.4.2(@luma.gl/core@9.4.3)(@luma.gl/shadertools@9.4.2(@luma.gl/core@9.4.3))))(@luma.gl/core@9.4.3)(@math.gl/web-mercator@4.1.1)
+      country-flag-icons:
+        specifier: ^1.6.20
+        version: 1.6.20
       maplibre-gl:
         specifier: ^5.1.0
         version: 5.24.1
@@ -1170,6 +1173,9 @@ packages:
 
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
+
+  country-flag-icons@1.6.20:
+    resolution: {integrity: sha512-py8JiEKzjhYw6HPJ0L7SxLgCYim36UPRTZX43/kqGueUCZLSvnrqAiwW8HtQibur7mdkFQUkjOgdK+o/9FBtaw==}
 
   cross-spawn@7.1.2:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
@@ -2938,6 +2944,8 @@ snapshots:
   cookie@2.0.2: {}
 
   core-util-is@1.0.3: {}
+
+  country-flag-icons@1.6.20: {}
 
   cross-spawn@7.1.2:
     dependencies:

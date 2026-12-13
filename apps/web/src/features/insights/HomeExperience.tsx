@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { ColdStartBanner } from '@/components/ui/ColdStartBanner';
 import { DataState } from '@/components/ui/DataState';
 import { Icon } from '@/components/ui/Icon';
@@ -538,16 +539,11 @@ export function HomeExperience() {
               data-active={activeChapter === 'now' ? 'true' : 'false'}
               className="editorial-chapter editorial-hero"
             >
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <h1 className="hero-stagger hero-stagger-1">
-                  Every flight crossing the Eastern Med, Egypt, and the Gulf, live.
-                </h1>
-                <p className="editorial-lead hero-stagger hero-stagger-2">
-                  Blip polls open ADS-B feeds once per cycle and fans compact WebSocket deltas out to every viewer. Client-side great-circle dead reckoning turns coarse fixes into smooth 60 fps flight paths.
-                </p>
-              </div>
+              <h1 className="hero-stagger hero-stagger-1">
+                Every flight crossing the Eastern Med, Egypt, and the Gulf, live.
+              </h1>
 
-              <div className="hero-stagger hero-stagger-3" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <div className="hero-stagger hero-stagger-2" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
                 <Link href="/explore" className="btn btn-primary">
                   Open live explorer
                   <Icon name="arrow-up-right" size={16} />
@@ -565,7 +561,7 @@ export function HomeExperience() {
                 />
               ) : null}
 
-              <div className="metric-strip hero-stagger hero-stagger-4" aria-label="Live airspace totals">
+              <div className="metric-strip hero-stagger hero-stagger-3" aria-label="Live airspace totals">
                 <div className="metric-cell">
                   <div className="metric-value">
                     <RollingNumber value={aircraftCount} />
@@ -587,11 +583,11 @@ export function HomeExperience() {
               </div>
 
               {topAirlines.length > 0 ? (
-                <div className="hero-stagger hero-stagger-5">
+                <div className="hero-stagger hero-stagger-4">
                   <h2
                     style={{
-                      marginBottom: 10,
-                      fontSize: '0.9375rem',
+                      marginBottom: 8,
+                      fontSize: '0.875rem',
                       fontFamily: 'var(--font-sans)',
                       fontWeight: 600,
                       letterSpacing: 0,
@@ -745,7 +741,12 @@ export function HomeExperience() {
                                   href={`/explore?sel=${f.hex}`}
                                   style={{ color: 'var(--accent)' }}
                                 >
-                                  {f.callsign || f.hex}
+                                  <CallsignBadge
+                                    callsign={f.callsign}
+                                    hex={f.hex}
+                                    airline={f.airline}
+                                    size="sm"
+                                  />
                                 </Link>
                               </td>
                               <td className="mono">{f.originIata || 'Unknown'}</td>
@@ -830,7 +831,11 @@ export function HomeExperience() {
                               onFocus={() => setHoveredHex(records.highest?.hex ?? null)}
                               onBlur={() => setHoveredHex(null)}
                             >
-                              {records.highest.callsign || records.highest.hex}
+                              <CallsignBadge
+                                callsign={records.highest.callsign}
+                                hex={records.highest.hex}
+                                size="sm"
+                              />
                             </Link>
                           </td>
                           <td className="mono" style={{ textAlign: 'right' }}>
@@ -851,7 +856,11 @@ export function HomeExperience() {
                               onFocus={() => setHoveredHex(records.fastest?.hex ?? null)}
                               onBlur={() => setHoveredHex(null)}
                             >
-                              {records.fastest.callsign || records.fastest.hex}
+                              <CallsignBadge
+                                callsign={records.fastest.callsign}
+                                hex={records.fastest.hex}
+                                size="sm"
+                              />
                             </Link>
                           </td>
                           <td className="mono" style={{ textAlign: 'right' }}>
@@ -872,7 +881,11 @@ export function HomeExperience() {
                               onFocus={() => setHoveredHex(records.slowestDescent?.hex ?? null)}
                               onBlur={() => setHoveredHex(null)}
                             >
-                              {records.slowestDescent.callsign || records.slowestDescent.hex}
+                              <CallsignBadge
+                                callsign={records.slowestDescent.callsign}
+                                hex={records.slowestDescent.hex}
+                                size="sm"
+                              />
                             </Link>
                           </td>
                           <td className="mono" style={{ textAlign: 'right' }}>
@@ -893,7 +906,11 @@ export function HomeExperience() {
                               onFocus={() => setHoveredHex(records.longestTracked?.hex ?? null)}
                               onBlur={() => setHoveredHex(null)}
                             >
-                              {records.longestTracked.callsign || records.longestTracked.hex}
+                              <CallsignBadge
+                                callsign={records.longestTracked.callsign}
+                                hex={records.longestTracked.hex}
+                                size="sm"
+                              />
                             </Link>
                           </td>
                           <td className="mono" style={{ textAlign: 'right' }}>

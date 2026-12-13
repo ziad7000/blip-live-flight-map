@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 
 interface SheetProps {
   readonly title: string;
+  readonly titleNode?: ReactNode;
   readonly subtitle?: string;
   readonly onClose: () => void;
   readonly children: ReactNode;
@@ -14,6 +15,7 @@ interface SheetProps {
 
 export function Sheet({
   title,
+  titleNode,
   subtitle,
   onClose,
   children,
@@ -38,7 +40,7 @@ export function Sheet({
       <div className="sheet-header">
         <div style={{ minWidth: 0 }}>
           <h3 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {title}
+            {titleNode ?? title}
           </h3>
           {subtitle ? (
             <div style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>

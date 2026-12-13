@@ -41,15 +41,21 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     await page.goto('/explore');
     await expect(page.getByText(/^\d+.*tracked$/i)).toBeVisible({ timeout: 15_000 });
 
-    // Open accessible aircraft list and select the first flight
+    // Open accessible aircraft list, verify crisp SVG flags render beside callsigns, and select the first flight
     await page.getByRole('button', { name: /^List$/i }).click();
     const firstFlightBtn = page.locator('.aircraft-list-row').first();
     await expect(firstFlightBtn).toBeVisible({ timeout: 10_000 });
+    expect(
+      await page.locator('.aircraft-list-row .callsign-badge img[src^="data:image/svg+xml"]').count(),
+    ).toBeGreaterThan(0);
     await firstFlightBtn.click();
 
-    // Detail card opens with Follow flight & Share link controls
+    // Detail card opens with Follow flight, Share link controls, and SVG flag in header
     await expect(page.getByRole('button', { name: /Follow flight/i })).toBeVisible();
     await expect(page).toHaveURL(/sel=[0-9A-F]{4,8}/);
+    expect(
+      await page.locator('.records-strip .callsign-badge img[src^="data:image/svg+xml"]').count(),
+    ).toBeGreaterThan(0);
 
     // Filter to Ground phase -> updates URL and persists across reload
     await page.getByRole('tab', { name: 'Ground' }).click();
@@ -179,6 +185,16 @@ test.describe('Blip end-to-end flows and accessibility', () => {
       { timeout: 10_000 },
     );
 
+    // Verify hero has no lead paragraph and fits all 5 "Busiest airlines" rows completely above the fold
+    await expect(page.locator('.editorial-lead')).toHaveCount(0);
+    const heroFit = await page.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('.editorial-hero .bar-row'));
+      const lastBottom = rows.at(-1)?.getBoundingClientRect().bottom ?? 0;
+      return { rowCount: rows.length, lastBottom, viewportH: window.innerHeight };
+    });
+    expect(heroFit.rowCount).toBe(5);
+    expect(heroFit.lastBottom).toBeLessThanOrEqual(heroFit.viewportH);
+
     // Position mouse inside the left editorial story scroll container
     const story = page.locator('.editorial-story');
     const box = await story.boundingBox();
@@ -195,9 +211,7 @@ test.describe('Blip end-to-end flows and accessibility', () => {
     );
 
     // Deliberate scroll past 85px resistance commits smooth 920ms glide; rapid extra tick must NOT double-skip
-    await page.mouse.wheel(0, 120);
-    await page.waitForTimeout(100);
-    await page.mouse.wheel(0, 120);
+    await Promise.all([page.mouse.wheel(0, 120), page.mouse.wheel(0, 120)]);
     await expect(page.getByRole('button', { name: /Jump to The airports/i })).toHaveAttribute(
       'aria-current',
       'step',

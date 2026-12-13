@@ -10,6 +10,7 @@ import {
   type TrailPoint,
 } from '@blip/shared';
 import { useEffect, useMemo, useState } from 'react';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { Icon } from '@/components/ui/Icon';
 import { Sheet } from '@/components/ui/Sheet';
 import type { SelectedRouteOverlay } from '@/features/map/FlightMap';
@@ -300,6 +301,15 @@ export function AircraftCard({
   return (
     <Sheet
       title={aircraft.callsign || aircraft.hex}
+      titleNode={
+        <CallsignBadge
+          callsign={aircraft.callsign}
+          hex={aircraft.hex}
+          airline={aircraft.airline}
+          registration={aircraft.registration}
+          size="lg"
+        />
+      }
       subtitle={[aircraft.airline || 'Unknown operator', aircraft.typeCode, aircraft.registration]
         .filter(Boolean)
         .join(' · ')}

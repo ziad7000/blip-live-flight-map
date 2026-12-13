@@ -12,6 +12,8 @@ import {
 } from '@blip/shared';
 import maplibregl from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
+import { resolveAircraftCountryCode } from '@/lib/airline-country';
 import {
   ALTITUDE_BANDS,
   altitudeToRgb,
@@ -21,6 +23,7 @@ import {
   type AltitudeBand,
 } from '@/lib/format';
 import { liveInterpolator } from '@/features/live/live-store';
+import { FlagCanvasAtlas } from './flag-atlas';
 import type { InterpolatorEngine, RenderedAircraft } from './interpolator';
 import {
   buildIntroTrailSegments,
@@ -576,6 +579,7 @@ export function FlightMap({
     }, 300_000);
 
     const planeAtlas = getPlaneIconDataUrl();
+    const flagAtlas = new FlagCanvasAtlas();
     let rafId = 0;
     let frameCount = 0;
     let fpsWindowStart = performance.now();
@@ -1327,6 +1331,43 @@ export function FlightMap({
           }
 
           if (labeled.length > 0) {
+            const flaggedLabels: { ac: RenderedAircraft; code: string; offsetX: number }[] = [];
+            for (const ac of labeled) {
+              const code = resolveAircraftCountryCode(ac.callsign, ac.airline, ac.registration);
+              if (code && flagAtlas.hasOrQueue(code)) {
+                const labelText = ac.callsign || ac.hex;
+                // Center-anchored 11px monospace text is ~6.6px per char; place 14x9 flag snugly to its left
+                const offsetX = -Math.round((labelText.length * 6.6) / 2 + 10);
+                flaggedLabels.push({ ac, code, offsetX });
+              }
+            }
+
+            const flagSnap = flagAtlas.getSnapshot();
+            if (flagSnap && flaggedLabels.length > 0) {
+              layers.push(
+                new IconLayer<{ ac: RenderedAircraft; code: string; offsetX: number }>({
+                  id: 'blip-callsign-flags',
+                  data: flaggedLabels,
+                  iconAtlas: flagSnap.dataUrl,
+                  iconMapping: flagSnap.mapping,
+                  getIcon: (d) => d.code,
+                  getPosition: (d) =>
+                    is3D && elev3D
+                      ? [d.ac.lon, d.ac.lat, elev3D(d.ac, threeDScale)]
+                      : [d.ac.lon, d.ac.lat],
+                  getSize: 10,
+                  getPixelOffset: (d) => [d.offsetX, 16],
+                  sizeUnits: 'pixels',
+                  pickable: false,
+                  updateTriggers: {
+                    iconAtlas: [flagSnap.version],
+                    getPosition: [Math.round(threeDScale * 100)],
+                    getPixelOffset: [flagSnap.version],
+                  },
+                }),
+              );
+            }
+
             layers.push(
               new TextLayer<RenderedAircraft>({
                 id: 'blip-callsign-labels',
@@ -1459,11 +1500,26 @@ export function FlightMap({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <strong className="mono" style={{ color: 'var(--text-primary)', fontSize: '0.82rem' }}>
-              {hovered.ac.callsign || hovered.ac.hex}
+            <strong
+              className="mono"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                color: 'var(--text-primary)',
+                fontSize: '0.82rem',
+              }}
+            >
+              <CallsignBadge
+                callsign={hovered.ac.callsign}
+                hex={hovered.ac.hex}
+                airline={hovered.ac.airline}
+                registration={hovered.ac.registration}
+                size="sm"
+              />
               {hovered.ac.typeCode ? (
                 <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>
-                  {' '}· {hovered.ac.typeCode}
+                  · {hovered.ac.typeCode}
                 </span>
               ) : null}
             </strong>

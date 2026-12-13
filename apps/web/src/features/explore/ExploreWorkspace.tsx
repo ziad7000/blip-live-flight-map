@@ -13,6 +13,7 @@ import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SiteHeader } from '@/components/layout/SiteHeader';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { ColdStartBanner } from '@/components/ui/ColdStartBanner';
 import { DataState } from '@/components/ui/DataState';
 import { Icon } from '@/components/ui/Icon';
@@ -466,7 +467,11 @@ export function ExploreWorkspace() {
               >
                 <span>Highest</span>
                 <strong className="mono" style={{ color: 'var(--text-primary)' }}>
-                  {records.highest.callsign || records.highest.hex}
+                  <CallsignBadge
+                    callsign={records.highest.callsign}
+                    hex={records.highest.hex}
+                    size="sm"
+                  />
                 </strong>
                 <span className="mono">{records.highest.value.toLocaleString('en-US')} ft</span>
               </button>
@@ -484,7 +489,11 @@ export function ExploreWorkspace() {
               >
                 <span>Fastest</span>
                 <strong className="mono" style={{ color: 'var(--text-primary)' }}>
-                  {records.fastest.callsign || records.fastest.hex}
+                  <CallsignBadge
+                    callsign={records.fastest.callsign}
+                    hex={records.fastest.hex}
+                    size="sm"
+                  />
                 </strong>
                 <span className="mono">{records.fastest.value} kt</span>
               </button>
@@ -502,7 +511,11 @@ export function ExploreWorkspace() {
               >
                 <span>Gentlest descent</span>
                 <strong className="mono" style={{ color: 'var(--text-primary)' }}>
-                  {records.slowestDescent.callsign || records.slowestDescent.hex}
+                  <CallsignBadge
+                    callsign={records.slowestDescent.callsign}
+                    hex={records.slowestDescent.hex}
+                    size="sm"
+                  />
                 </strong>
                 <span className="mono">{records.slowestDescent.value} fpm</span>
               </button>
@@ -520,7 +533,11 @@ export function ExploreWorkspace() {
               >
                 <span>Longest tracked</span>
                 <strong className="mono" style={{ color: 'var(--text-primary)' }}>
-                  {records.longestTracked.callsign || records.longestTracked.hex}
+                  <CallsignBadge
+                    callsign={records.longestTracked.callsign}
+                    hex={records.longestTracked.hex}
+                    size="sm"
+                  />
                 </strong>
                 <span className="mono">{records.longestTracked.value} min</span>
               </button>

@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { SiteHeader } from '@/components/layout/SiteHeader';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { ColdStartBanner } from '@/components/ui/ColdStartBanner';
 import { DataState } from '@/components/ui/DataState';
 import { Icon } from '@/components/ui/Icon';
@@ -253,7 +254,12 @@ export function AirportDetailView({ airport }: AirportDetailViewProps) {
                                     style={{ color: 'var(--accent)', fontWeight: 600 }}
                                     onClick={(e) => e.stopPropagation()}
                                   >
-                                    {f.callsign || f.hex}
+                                    <CallsignBadge
+                                      callsign={f.callsign}
+                                      hex={f.hex}
+                                      airline={f.airline}
+                                      size="sm"
+                                    />
                                   </Link>
                                 </td>
                                 <td>{f.airline || f.typeCode || 'Unknown'}</td>

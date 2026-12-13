@@ -2,6 +2,7 @@
 
 import { AIRPORTS, type Aircraft, type AirportDefinition } from '@blip/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CallsignBadge } from '@/components/ui/CallsignBadge';
 import { Icon } from '@/components/ui/Icon';
 import { formatAltitudeCompact, formatSpeed } from '@/lib/format';
 
@@ -200,10 +201,26 @@ export function CommandPalette({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                           <Icon name="plane" size={15} style={{ color: 'var(--accent)', flexShrink: 0 }} />
                           <div style={{ minWidth: 0, textAlign: 'left' }}>
-                            <div className="mono" style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                              {item.aircraft.callsign || item.aircraft.hex}
+                            <div
+                              className="mono"
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 8,
+                                fontSize: '0.875rem',
+                                fontWeight: 600,
+                                color: 'var(--text-primary)',
+                              }}
+                            >
+                              <CallsignBadge
+                                callsign={item.aircraft.callsign}
+                                hex={item.aircraft.hex}
+                                airline={item.aircraft.airline}
+                                registration={item.aircraft.registration}
+                                size="sm"
+                              />
                               {item.aircraft.originIata || item.aircraft.destIata ? (
-                                <span style={{ color: 'var(--accent)', marginLeft: 8, fontWeight: 500 }}>
+                                <span style={{ color: 'var(--accent)', fontWeight: 500 }}>
                                   {item.aircraft.originIata || '?'}→{item.aircraft.destIata || '?'}
                                 </span>
                               ) : null}
